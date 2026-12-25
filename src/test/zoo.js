@@ -10,7 +10,7 @@ const OUT = '/tmp/claude-0/s/941083480021/scratchpad/eco';
   await pg.route('https://cdn.jsdelivr.net/npm/three@0.170.0/**', r => r.fulfill({ path: path.join('/home/user/backcountry/test/node_modules/three', r.request().url().split('three@0.170.0/')[1]), contentType: 'application/javascript' }));
   await pg.goto('http://localhost:8123/index.html');
   await pg.waitForSelector('#tbtnrow:not([hidden])', { timeout: 240000 });
-  await pg.click('#bNew'); await pg.waitForTimeout(1200); await pg.click('#crDone'); await pg.waitForTimeout(3000);
+  await pg.click('#bNew'); await pg.waitForTimeout(1200); await pg.click('#crDone'); await pg.waitForTimeout(300); if (await pg.$('.kit')) await pg.click('#crDone'); await pg.waitForTimeout(3000);
   await pg.evaluate(() => { __bc.travel('salt'); }); await pg.waitForTimeout(5000); await pg.evaluate(() => { __bc.tp(-6000, -2500); const S = __bc.S(); S.wx = { type: 'clear', t: 9999 }; __bc.wx.k = 0; }); await pg.waitForTimeout(6000);
   const groups = JSON.parse(process.env.GROUPS || '[["pronghorn","bison","horse","moose","goat","bear","cougar"],["coyote","redfox","kitfox","badger","bobcat","ringtail","jackrabbit","cottontail","snowshoe","prairiedog","marmot","pika"],["rocksquirrel","redsquirrel","antsquirrel","skunk","raccoon","beaver","porcupine","tortoise","gila","chuckwalla","collared","hornedlizard","whiptail","sideblotched","tarantula"],["sagegrouse","duskygrouse","ptarmigan","turkey","chukar","quail","roadrunner","burrowingowl","hornedowl","mallard","goose","pelican"],["goldeneagle","baldeagle","redtail","raven","vulture","peregrine","osprey","gull","jay","nutcracker","magpie","bluebird","meadowlark","bat","swallowtail"],["gbrattler","fadedrattler","mojaverattler","gophersnake"]]');
   let gi = 0;

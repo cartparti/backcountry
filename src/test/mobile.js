@@ -17,7 +17,7 @@ const OUT = '/tmp/claude-0/s/941083480021/scratchpad';
   catch (e) { console.log('NOT loaded:', await pg.textContent('#loadtxt'), errs.slice(0,8)); await b.close(); return; }
   await pg.screenshot({ path: OUT + '/mob_title.png' });
   await pg.tap('#bNew'); await pg.waitForTimeout(1500); await pg.screenshot({ path: OUT + '/mob_creator.png' });
-  await pg.tap('#crDone'); await pg.waitForTimeout(1200); if (await pg.isVisible('#wGo')) await pg.tap('#wGo'); await pg.waitForTimeout(3500);
+  await pg.tap('#crDone'); await pg.waitForTimeout(500); if (await pg.$('.kit')) await pg.tap('#crDone'); await pg.waitForTimeout(1200); if (await pg.isVisible('#wGo')) await pg.tap('#wGo'); await pg.waitForTimeout(3500);
   await pg.evaluate(() => { if (__bc.MG()) __bc.MG().auto = true; }); // minigames resolve instantly in tests
   await pg.screenshot({ path: OUT + '/mob_play.png' });
   for (const i of [1, 2, 4, 0]) {

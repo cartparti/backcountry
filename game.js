@@ -10,6 +10,7 @@ import { Minigames } from './minigames.js';
 import { Fauna, SPECIES as FSPECIES, SP as FSP } from './fauna.js';
 import { FLORA, buildFlora } from './flora.js';
 import { GUNS, GUN_ORDER, AMMO, gunGeo } from './guns.js';
+import { outfit as gearOutfit, itemStats, traits as gearTraits, BY_ID as GEAR_BY_ID, SLOTS as GEAR_SLOTS } from './gear.js';
 import { Career, cal, seasonMix, GAME as HUNT_RULES, SKILLS } from './career.js';
 import { Survival } from './survival.js';
 import { Dogs, BREEDS } from './dogs.js';
@@ -173,7 +174,7 @@ function defaultCfg(id) {
 
 function newState() {
   return {
-    v: 4, day: 1, time: 7.5, cash: 800,
+    v: 4, day: 1, time: 7.5, cash: 800, earned: 0, gear: {}, closet: {}, orders: [],
     p: { x: 6.5, z: 12.5, y: 20, face: Math.PI },
     camYaw: Math.PI * 0.75, camPitch: -0.25,
     veh: { x: 14, z: 9, h: Math.PI * 0.5 },
@@ -2819,6 +2820,7 @@ function updateAnimals(dt) {
     // wind carries scent: an animal straight downwind smells you from far off; walking into the wind keeps you quiet
     const WD = S.wind, down = WD && d > 0.5 ? ((a.x - fx) * Math.sin(WD.dir) + (a.z - fz) * Math.cos(WD.dir)) / d : 0;
     if (down < -0.5) sense *= 0.75;
+    sense *= S.inTruck ? 1 : GEARO.sense; // camo and quiet fabric let you closer
     if (S.onTower) sense = 0;
     if (d < sense && a.state !== 'flee') flee(a, fx, fz);
     else if (WD && !S.onTower && !S.inTruck && a.state !== 'flee' && a.state !== 'bed' && down > 0.8 && d < 35 + WD.spd * 10) { a.smell = (a.smell || 0) + dt; if (a.smell > 1.2) { a.smell = 0; flee(a, fx, fz); atPos(a.x, a.z, sfx.snort, 0.2); if (!scentToldT) { scentToldT = 1; toast('Winded! They caught your scent. Keep the wind in your face when you stalk.'); } } }
@@ -3202,9 +3204,9 @@ function landed(v, vx, vz) {
   if (v < -14) { S.warmth = Math.max(0, S.warmth - 4); ragdoll(new THREE.Vector3(vx * 0.8, v * 0.45, vz * 0.8), null, 'That was a hard fall. You pick yourself up slowly.'); }
   else if (v < -5 && HUMAN) HUMAN.land(Math.min(4.5, -v * 0.32));
 }
-let exert = 0;
+let cashSeen = null, exert = 0, opticK = 0, GEARO = gearOutfit({}, null);
 function updatePlayer(dt) {
-  const p = S.p;
+  const p = S.p; GEARO = gearOutfit(S.look, S.gear);
   if (S.onTower) { player.visible = false; return; }
   player.visible = true;
   if (ragOn()) { ragTick(dt); return; }
@@ -3219,18 +3221,22 @@ function updatePlayer(dt) {
   const aiming = !!aimState() && !swimming;
   const bodyFx = SV ? SV.fx : { speed: 1, sprint: true };
   const runOk = I.sprint && bodyFx.sprint;
-  let sp = (runOk ? 6.8 : 3.8) * bodyFx.speed * (S.warmth < 15 || S.hunger < 10 ? 0.7 : 1) * (aiming ? 0.35 : 1);
+  let sp = (runOk ? 5.6 : 2.3) * bodyFx.speed * (S.warmth < 15 || S.hunger < 10 ? 0.7 : 1) * (aiming ? 0.35 : 1);
   if (swimming) sp = I.sprint ? 2.3 : 1.6; // swimming: slow, and the cold water saps warmth fast
   else if (depth > 0.1 && !iced) sp *= clamp(1 - depth * 0.6, 0.38, 1); // wading: knee- and waist-deep water drags at you
   sp *= 1 - Math.min(0.6, Math.max(0, here.snow - 0.15) * 0.7); // post-holing through powder
   if (here.mud > 0.3) sp *= 1 - here.mud * 0.45; // boots sucking in the mud
+  if (!swimming) { // what's on your feet (and your back): each ground favours different gear
+    const Go = GEARO, k = here.snow > 0.15 ? Go.snow : here.mud > 0.3 ? Go.mud : here.g > 85 || biome(p.x, p.z) > 0.27 && here.g >= 16 ? Go.rock : 1;
+    sp *= k * Go.dry;
+  }
   if (HOR) sp *= HOR.footK(); // packing meat quarters out on your back
   if (fish.state !== 'idle' || digT > 0) sp = 0;
   if (!swimming && (mx || my)) { const up = slopeTo(p.x, p.z, p.x + (fwdX * my + rX * mx) * 0.5, p.z + (fwdZ * my + rZ * mx) * 0.5); if (up > 0.25) sp *= 1 - Math.min(0.45, (up - 0.25) * 0.5); } // uphill is slower going
   // momentum: the body takes a few steps to get up to speed and a step or two to stop, and can't reverse on the spot
   const tvx = (fwdX * my + rX * mx) * sp, tvz = (fwdZ * my + rZ * mx) * sp;
   if (p.vx === undefined || !isFinite(p.vx)) { p.vx = 0; p.vz = 0; }
-  const speeding = tvx * tvx + tvz * tvz > p.vx * p.vx + p.vz * p.vz, kA = swimming ? 2.5 : here.snow > 0.3 || here.mud > 0.3 ? 4 : speeding ? 6.5 : 9;
+  const speeding = tvx * tvx + tvz * tvz > p.vx * p.vx + p.vz * p.vz, kA = swimming ? 2.2 : here.snow > 0.3 || here.mud > 0.3 ? 3 : speeding ? 3.6 : 5.2;
   p.vx = lerp(p.vx, tvx, 1 - Math.exp(-dt * kA)); p.vz = lerp(p.vz, tvz, 1 - Math.exp(-dt * kA));
   if (Math.abs(p.vx) + Math.abs(p.vz) < 0.03 && !tvx && !tvz) { p.vx = 0; p.vz = 0; }
   const vx = p.vx, vz = p.vz;
@@ -3245,7 +3251,11 @@ function updatePlayer(dt) {
     else { p.vx *= 0.3; p.vz *= 0.3; }
     // turn toward where you're heading (toward the stick when nearly stopped), quick at a walk, a wider arc at a sprint
     const vv = Math.hypot(vx, vz), hx = vv > 0.4 || !(tvx || tvz) ? vx : tvx, hz = vv > 0.4 || !(tvx || tvz) ? vz : tvz;
-    if (!aiming && fish.state === 'idle' && (hx || hz)) p.face += angDiff(p.face, Math.atan2(hx, hz)) * Math.min(1, dt * lerp(13, 6.5, clamp((vv - 2) / 4, 0, 1)));
+    if (!aiming && fish.state === 'idle' && (hx || hz)) {
+      const err = angDiff(p.face, Math.atan2(hx, hz)), kT = lerp(60, 22, clamp((vv - 2) / 4, 0, 1)), cT = 2 * 0.9 * Math.sqrt(kT); // stiffer at a walk, wider arcs at a run
+      p.faceV = (p.faceV || 0) + (err * kT - (p.faceV || 0) * cT) * Math.min(dt, 0.05);
+      p.faceV = clamp(p.faceV, -9, 9); p.face += p.faceV * dt;
+    } else p.faceV = 0;
     const vNow = Math.hypot(vx, vz); walkBob += dt * vNow * 2.2;
     stepAcc += vNow * dt;
     if (stepAcc > 0.55) {
@@ -3261,7 +3271,7 @@ function updatePlayer(dt) {
   if (aiming || fpView || (!iso() && (fish.state !== 'idle' || (I.use && (S.tool === 1 || S.tool === 4))))) p.face = Math.atan2(fwdX, fwdZ);
   if (swimming && !wasSwimming) { sfx.splash(); splash(p.x, wl, p.z, 10, 1.2); ripple(p.x, p.z, 2.5, 1.8); toast('Swimming. Cold water drains your warmth fast, so get out and dry off by a fire.'); }
   wasSwimming = swimming;
-  if (depth > 0.6 && !iced) S.soaked = Math.min(1, (S.soaked || 0) + dt * 0.5);
+  if (depth > 0.6 && !iced) S.soaked = Math.min(1, (S.soaked || 0) + dt * 0.5 * (swimming ? 1 : 1 - GEARO.wade * (depth < 1.1 ? 1 : 0.5)));
   let g = swimming ? wl - 0.62 + Math.sin(WORLD_U.uTime.value * 2.4) * 0.04 : here.g + here.snow * 0.55; // sink partway into powder
   if (iced && depth > 0) g = Math.max(g, wl + 0.02); // walking on the frozen lake
   if (HOME.cabin && HOME_META) { const C = HOME_META.cabin, lx = p.x - HOME.at.x, lz = p.z - HOME.at.z; if (Math.abs(lx) < C.w / 2 + 0.1 && lz > -C.d / 2 - 0.1 && lz < C.d / 2 + 2.3) g = Math.max(g, HOME.cabin.position.y + 0.33); } // the plank floor and porch deck
@@ -4017,6 +4027,7 @@ function updateCamera(dt) {
   const look = I.lx || I.ly, mode = aimState();
   const slow = mode ? clamp(Math.pow(camera.fov / 70, 0.65), 0.12, 1) * 1.15 : 1;   // finer aim the further you zoom
   S.camYaw -= I.lx * slow; S.camPitch = clamp(S.camPitch - I.ly * slow, -1.35, 1.2);
+  opticK = 0;
   if (mode || (fpView && !S.inTruck && !ragOn()) || S.onTower) return eyeCamera(dt, mode);
   if (fpView && S.inTruck && rig) return cabCamera(dt);
   if (rig && rig.cockpit && rig.cockpit.visible) { rig.cockpit.visible = false; for (const m of rig.shell) m.visible = true; }
@@ -4096,7 +4107,7 @@ function eyeCamera(dt, mode) {
   const yaw = S.camYaw + steady.sx + Math.sin(fpBob * 0.5) * 0.004, pitch = S.camPitch + kick * (mode === 'scope' ? 3 : 1) + steady.sy;
   const cp = Math.cos(pitch), d = new THREE.Vector3(-Math.sin(yaw) * cp, Math.sin(pitch), -Math.cos(yaw) * cp);
   camera.position.copy(pos); camera.lookAt(pos.clone().add(d));
-  setFov(mode ? 70 / zoom : 75, dt);
+  setFov(mode ? 70 / zoom : 75, dt); opticK = mode ? zoom : 0;
   player.visible = false;
   // overlays
   const O = mode ? cur(mode) : null;
@@ -4641,6 +4652,8 @@ function applyState(s) {
   S.optics = Object.assign(newState().optics, s.optics || {}); S.trophies = S.trophies || [];
   if (!s.guns) S.guns = { own: ['r3006'], cur: 'r3006', mag: { r3006: s.mag ?? 4 }, ammo: { '3006': s.ammo ?? 24 } }; // one rifle before the gun cabinet
   delete S.mag; delete S.ammo; S.fires = S.fires || [];
+  S.gear = S.gear || {}; S.closet = S.closet || {}; S.orders = S.orders || []; if (S.earned == null) S.earned = Math.max(0, S.cash - 800); // a save from before the market: count what's in the bank
+  cashSeen = S.cash;
   if (CR.root) buildCharacter(S.look);
   S.v = 4; S.onTower = false;
   for (const a of animals) scene.remove(a.mesh); animals.length = 0; if (FA) FA.clear();
@@ -5021,7 +5034,7 @@ function tick(now) {
   const wDepth = waterAt(S.p.x, S.p.z) - groundAt(S.p.x, S.p.z);
   void night; void warmSrc;
   // wet clothes: soaked by swimming or by standing out in the rain; they dry by the fire, in the rig, or in the sun
-  if (!S.inTruck && !nearCabin && wx.k > 0.4 && !wx.snowy) S.soaked = Math.min(1, (S.soaked || 0) + dt * wx.k * 0.006);
+  if (!S.inTruck && !nearCabin && wx.k > 0.4 && !wx.snowy) S.soaked = Math.min(1, (S.soaked || 0) + dt * wx.k * 0.006 * (1 - GEARO.rain));
   if (S.soaked > 0) { S.soaked = Math.max(0, S.soaked - dt * (nearFire || S.inTruck || nearCabin ? 0.05 : inSpring ? 0 : 0.004 * (0.3 + dayK))); if (!warmSrc) S.warmth = Math.max(0, S.warmth - dt * S.soaked * 0.5); }
   if (SV && !collapsing) SV.update(dt, { season: seasonNow, region: regionAt(S.p.x, S.p.z).id, hour: S.time, alt: S.p.y, wx, wind: S.wind ? S.wind.spd : 0, swimming, wDepth: iceAt(S.p.x, S.p.z) ? 0 : wDepth, inSpring, indoors: nearCabin || inLodge(), inTruck: S.inTruck || !!(CO && CO.ride), nearFire, inTent: !!(S.camp && S.camp.tent && Math.hypot(S.camp.tent.x - S.p.x, S.camp.tent.z - S.p.z) < 3), moving: Math.hypot(S.p.vx || 0, S.p.vz || 0) > 0.3 && !S.inTruck, sprint: I.sprint && Math.hypot(S.p.vx || 0, S.p.vz || 0) > 4, climbing: CL.on, dayK, look: S.look, mods: CAR.mods, resting: false });
 
@@ -5056,15 +5069,21 @@ function tick(now) {
   updateFishing(dt);
   updateAnimals(dt); updateSign(dt);
   if (S.stink > 0) S.stink = Math.max(0, S.stink - dt * (swimming || inSpringNow() ? 30 : 1));
-  if (FA) FA.update(dt, { x: S.p.x, z: S.p.z, inTruck: S.inTruck, speed: S.inTruck ? Math.abs(VR.vf) : 0, sprint: I.sprint && !!(I.mx || I.my), aim: I.aim, onTower: S.onTower, moving: !!(I.mx || I.my) && !S.inTruck, face: S.p.face, spray: (S.look.extra === 'spray') || (S.inv.spray > 0), stink: S.stink || 0, senseK: CAR ? CAR.mods.sense * (I.sprint && CAR.mods.quietRun ? 0.67 : 1) * (DOGS && DOGS.a && S.dog && S.dog.cmd !== 'stay' ? 1.1 : 1) : 1, yell: yellT > 0, sprayNow: sprayNowT > 0, alone: !(CO && CO.peers.size) && !(DOGS && DOGS.a), hurt: !!(S.body && (S.body.hp < 45 || S.body.inj.some(i => i.type === 'cut' && !i.treated))), torch: !!S.torch && !S.inTruck, torchHits });
+  if (FA) FA.update(dt, { x: S.p.x, z: S.p.z, inTruck: S.inTruck, speed: S.inTruck ? Math.abs(VR.vf) : 0, sprint: I.sprint && !!(I.mx || I.my), aim: I.aim, onTower: S.onTower, moving: !!(I.mx || I.my) && !S.inTruck, face: S.p.face, spray: (S.look.extra === 'spray') || (S.inv.spray > 0), stink: S.stink || 0, senseK: (S.inTruck ? 1 : GEARO.sense) * (CAR ? CAR.mods.sense * (I.sprint && CAR.mods.quietRun ? 0.67 : 1) * (DOGS && DOGS.a && S.dog && S.dog.cmd !== 'stay' ? 1.1 : 1) : 1), yell: yellT > 0, sprayNow: sprayNowT > 0, alone: !(CO && CO.peers.size) && !(DOGS && DOGS.a), hurt: !!(S.body && (S.body.hp < 45 || S.body.inj.some(i => i.type === 'cut' && !i.treated))), torch: !!S.torch && !S.inTruck, torchHits });
   newTick(dt);
   for (const A of AREAS) if (!S.found[A.id] && Math.abs(S.p.x - A.x) < 45 && Math.hypot(S.p.x - A.x, S.p.z - A.z) < (A.kind === 'meadow' ? 40 : 20)) discover(A);
 
+  if (cashSeen == null) cashSeen = S.cash; if (S.cash > cashSeen) S.earned = (S.earned || 0) + S.cash - cashSeen; cashSeen = S.cash; // career earnings unlock market tiers
   const focus = new THREE.Vector3(S.p.x, S.p.y, S.p.z);
   updateSky(focus);
   if (iso() && !S.onTower && !(I.aim && S.tool === 1)) { const cd = camera.position.distanceTo(isoCam.t || camera.position); scene.fog.near = cd + 70; scene.fog.far = baseFog; GP.hazeStart = cd + 25; }
   else { scene.fog.far = baseFog; scene.fog.near = 150; GP.hazeStart = 30; }
   updateWeather(dt);
+  document.body.classList.toggle('scoped', !!opticK);
+  if (opticK) { // glass optics: magnification cuts through the haze (the target is effectively N times closer), and good glass gathers light
+    const m = 1 + (opticK - 1) * 0.7; scene.fog.near *= m; scene.fog.far *= m; GP.hazeStart *= m; GP.hazeK /= m;
+    const low = 1 - dayK; GP.expo *= 1 + 0.06 * dayK + (1.1 + 0.05 * opticK) * low; GP.vig *= 0.35; GP.contrast *= 1 + 0.05 * dayK; // daylight: crisper, not brighter (snow would blow out); dusk: much brighter
+  }
   updateWater(dt);
   updateSurfaces(dt, S.p.x, S.p.z);
   updateSpray(dt); updateDust(dt);
@@ -5447,18 +5466,37 @@ const CR_ROWS = {
   gear: [['hat', 'Headwear', 'hatC', 'hatC2'], ['glasses', 'Eyewear'], ['neck', 'Neck', 'neckC'], ['pack', 'Pack', 'packC', 'packC2'], ['extra', 'On your belt & chest']],
 };
 const crAccent = {};
+// a new save starts with a choice of starter truck and rifle (step two of the creator)
+const STARTER_RIGS = [
+  ['ridgeback', 'All-rounder', ['Bed hauls meat and gear', 'Room for every upgrade', 'Full-size tank'], ['Heavy in mud and snow', 'Wide on tight trails']],
+  ['trailrunner', 'Comfort', ['Quick and smooth on roads', 'Best fuel economy', 'Fits down every trail'], ['Lower clearance', 'Less cargo room']],
+  ['juniper', 'Lightweight', ['Floats over powder', 'Nimble between trees', 'Easy to recover'], ['Small fuel tank', 'Slowest top speed']],
+];
+const STARTER_GUNS = [
+  ['r3006', 'Big game', ['Enough for elk and bear', 'Scoped, good to 300 m'], ['Slow bolt cycle', 'Sharp recoil']],
+  ['l3030', 'Timber', ['Fast follow-up shots', '6 rounds, quick reload'], ['Open sights only', 'Best inside 150 m']],
+  ['r243', 'Open country', ['Flat-shooting and accurate', 'Light recoil'], ['Too light for elk or bear']],
+];
+const STARTER_AMMO = { '3006': 24, '3030': 30, '243': 30 };
 function openCreator(from) {
-  creator = { from, yaw: S.camYaw + 0.45, spin: 0 }; crYaw.v = creator.yaw;
+  creator = { from, yaw: S.camYaw + 0.45, spin: 0, kit: false, rig: 'ridgeback', gun: 'r3006' }; crYaw.v = creator.yaw;
   if (document.pointerLockElement) document.exitPointerLock();
   $('title').hidden = true; $('panel').hidden = true; $('hud').hidden = true; $('creator').hidden = false;
   document.body.classList.add('creating');
-  $('crDone').textContent = from === 'new' ? 'Start expedition' : 'Done';
+  $('crDone').textContent = from === 'new' ? 'Next: starter kit' : 'Done';
+  $('crRand').textContent = 'Randomize';
   $('crName').value = S.look.name;
   renderCreator();
   setTimeout(() => $('crDone').focus({ preventScroll: true }), 50);
 }
 function closeCreator() {
-  const from = creator.from; creator = null;
+  if (creator.from === 'new' && !creator.kit) { creator.kit = true; $('crDone').textContent = 'Start expedition'; $('crRand').textContent = 'Back'; renderCreator(); $('crBody').scrollTop = 0; sfx.click(); setTimeout(() => $('crBody').querySelector('.kit.on')?.focus({ preventScroll: true }), 30); return; }
+  const from = creator.from, kit = creator;  creator = null;
+  if (from === 'new') { // the starter truck and rifle
+    const r = kit.rig, g = kit.gun, cal = GUNS[g].cal;
+    S.garage = { active: r, owned: { [r]: defaultCfg(r) } }; buildRig();
+    S.guns = { own: [g], cur: g, mag: { [g]: GUNS[g].mag }, ammo: { [cal]: STARTER_AMMO[cal] || 24 } };
+  }
   $('creator').hidden = true; document.body.classList.remove('creating');
   camera.clearViewOffset(); crLight.intensity = 0;
   save();
@@ -5466,7 +5504,18 @@ function closeCreator() {
   else if (from === 'pause') { $('hud').hidden = false; }
   else showTitle();
 }
+function renderKit() {
+  $('crTraits').hidden = true;
+  const card = (kind, id, name, sub, role, up, down, on) => `<button class="kit${on ? ' on' : ''}" data-kit="${kind}" data-id="${id}" aria-pressed="${on}">
+    <span class="kitHd"><b>${name}</b><em>${role}</em></span><span class="kitSub">${sub}</span>
+    <span class="kitPros">${up.map(t => `<i class="up">${t}</i>`).join('')}${down.map(t => `<i class="dn">${t}</i>`).join('')}</span></button>`;
+  $('crTabs').innerHTML = '<div class="kitTitle">Pick your starter kit</div>';
+  $('crBody').innerHTML = `<h4>Truck</h4><div class="kits">${STARTER_RIGS.map(([id, role, up, dn]) => card('rig', id, CHASSIS[id].name, CHASSIS[id].real, role, up, dn, creator.rig === id)).join('')}</div>
+    <h4>Rifle</h4><div class="kits">${STARTER_GUNS.map(([id, role, up, dn]) => card('gun', id, GUNS[id].name, `${GUNS[id].type} · ${STARTER_AMMO[GUNS[id].cal]} rounds`, role, up, dn, creator.gun === id)).join('')}</div>
+    <p class="kitNote">You can buy the others later at the garage and the gun counter.</p>`;
+}
 function renderCreator() {
+  if (creator && creator.kit) { renderKit(); return; }
   const L = S.look;
   $('crTabs').innerHTML = CR_TABS.map(([id, n]) => `<button class="tab${crTab === id ? ' on' : ''}" data-crtab="${id}">${n}</button>`).join('');
   const chips = (k, opts) => `<div class="strip">${opts.map(([v, n]) => `<button class="chip${L[k] === v ? ' on' : ''}" data-k="${k}" data-v="${v}">${n}</button>`).join('')}</div>`;
@@ -5474,6 +5523,7 @@ function renderCreator() {
   let h = crTab === 'clothes' ? `<div class="crRow"><h4>Quick looks</h4><div class="strip">${PRESETS.map(([n], i) => `<button class="chip preset" data-preset="${i}">${n}</button>`).join('')}</div></div>` : '';
   for (const [k, label, c1, c2] of CR_ROWS[crTab]) {
     h += `<div class="crRow"><h4>${label}</h4>`;
+
     if (k === 'height') h += `<input type="range" id="crH" min="0.9" max="1.1" step="0.01" value="${L.height}" aria-label="Height" style="width:100%">`;
     else if (k === 'skin') h += sw('skin', SKINS, 1);
     else if (k === 'eyes') h += sw('eyes', EYEC, 1);
@@ -5484,17 +5534,29 @@ function renderCreator() {
     }
     h += '</div>';
   }
+  let tr = '';
+  { // what the piece you last picked does, in its own strip above the buttons so it's always in view
+    const rows = CR_ROWS[crTab].map(r => r[0]).filter(k => GEAR_SLOTS.includes(k));
+    if (rows.length) {
+      const k = rows.includes(creator && creator.last) ? creator.last : rows[0], m = S.gear[k] && GEAR_BY_ID[S.gear[k]], own = m && m.look === L[k];
+      const t = gearTraits(itemStats(L, S.gear, k)), nm = own ? m.name : ((LOOK[k].find(o => o[0] === L[k]) || [0, L[k]])[1]);
+      tr = `<b class="tm">${esc(nm)}</b>${t.up.map(x => `<i class="up">${x}</i>`).join('')}${t.dn.map(x => `<i class="dn">${x}</i>`).join('')}${t.up.length + t.dn.length ? '' : '<i>No real effect: wear it for the look</i>'}`;
+    }
+  }
   $('crBody').innerHTML = h;
+  const ct = $('crTraits'); ct.innerHTML = tr; ct.hidden = !tr;
   for (const st of $('crBody').querySelectorAll('.strip')) { const on = st.querySelector('.on'); if (on) st.scrollLeft = on.offsetLeft - st.clientWidth / 2 + on.offsetWidth / 2; }
   const hr = $('crH'); if (hr) hr.oninput = () => { L.height = +hr.value; buildCharacter(L); };
 }
 $('crTabs').addEventListener('click', e => { const b = e.target.closest('[data-crtab]'); if (!b) return; crTab = b.dataset.crtab; renderCreator(); sfx.click(); $('crBody').scrollTop = 0; });
 $('crBody').addEventListener('click', e => {
+  const kb = e.target.closest('[data-kit]');
+  if (kb && creator) { creator[kb.dataset.kit] = kb.dataset.id; renderKit(); sfx.click(); $('crBody').querySelector(`[data-kit="${kb.dataset.kit}"][data-id="${kb.dataset.id}"]`)?.focus({ preventScroll: true }); return; }
   const pr = e.target.closest('[data-preset]'), ac = e.target.closest('[data-acc]');
   if (pr) { Object.assign(S.look, PRESETS[+pr.dataset.preset][1]); buildCharacter(S.look); renderCreator(); sfx.click(); creator.spin = 0.6; return; }
   if (ac) { crAccent[ac.dataset.acc] = ac.dataset.a === '1'; renderCreator(); sfx.click(); return; }
   const b = e.target.closest('[data-k]'); if (!b) return;
-  const k = b.dataset.k, v = b.dataset.v, L = S.look;
+  const k = b.dataset.k, v = b.dataset.v, L = S.look; if (creator) creator.last = k;
   L[k] = b.dataset.n === '1' || k === 'build' ? +v : v === 'true' ? true : v === 'false' ? false : v;
   const sg = SUGGEST[k] && SUGGEST[k][v], row = Object.values(CR_ROWS).flat().find(r => r[0] === k);
   if (sg && row && row[2]) { L[row[2]] = sg[0]; if (row[3]) L[row[3]] = sg[1]; }
@@ -5502,7 +5564,8 @@ $('crBody').addEventListener('click', e => {
   const again = $('crBody').querySelector(`[data-k="${k}"][data-v="${v}"]`); if (again) again.focus({ preventScroll: true });
 });
 $('crName').addEventListener('input', e => { S.look.name = e.target.value.trim().slice(0, 18) || 'Ranger'; });
-$('crRand').addEventListener('click', () => { const n = S.look.name; S.look = randomLook(); S.look.name = n; buildCharacter(S.look); renderCreator(); sfx.click(); creator.spin = 1; });
+$('crRand').addEventListener('click', e => {
+  if (creator && creator.kit) { e.stopImmediatePropagation(); creator.kit = false; $('crDone').textContent = 'Next: starter kit'; $('crRand').textContent = 'Randomize'; renderCreator(); sfx.click(); return; } const n = S.look.name; S.look = randomLook(); S.look.name = n; buildCharacter(S.look); renderCreator(); sfx.click(); creator.spin = 1; });
 $('crDone').addEventListener('click', closeCreator);
 $('crRot').addEventListener('click', e => { const b = e.target.closest('[data-r]'); if (b && creator) creator.yaw += +b.dataset.r * Math.PI / 4; });
 { let dragX = null;
@@ -6299,7 +6362,8 @@ function makePhone() {
     me: () => ({ x: S.inTruck ? S.veh.x : S.p.x, z: S.inTruck ? S.veh.z : S.p.z, face: S.inTruck ? S.veh.h : S.p.face }), rig: () => rig && !S.inTruck ? { x: S.veh.x, z: S.veh.z } : null,
     mapBase: phoneMapBase, openPanel, challenges: () => PHOTO_CH, isFish: id => FISH.some(f => f.id === id), sighting: phoneSighting, weather: phoneWeather, xp: (k, n) => CAR.xp(k, n),
     notify: from => { const b = $('phoneBtn'); if (b) { b.classList.remove('buzz'); void b.offsetWidth; b.classList.add('buzz'); } if (AC) { tone(1320, 0.06, 'sine', 0.035); tone(1760, 0.08, 'sine', 0.035, 0, 0.09); } if (navigator.vibrate) navigator.vibrate([30, 40, 30]); },
-    coopPost: (t, st) => { if (CO && CO.active) CO.send('post', { t, s: st }); } });
+    coopPost: (t, st) => { if (CO && CO.active) CO.send('post', { t, s: st }); },
+    dlg: spec => DLG.open(spec), save: () => save(), wearLook: () => { buildCharacter(S.look); save(); } });
   document.body.appendChild($('phoneBtn')); // above the touch layer, so it can be tapped on phones
   $('phoneBtn').onclick = () => { if (playing) PHN.toggle(); };
 }
@@ -6347,6 +6411,7 @@ function hardwareItems() {
 }
 function initFive() {
   const E = {
+    GEAR: () => GEARO,
     S: () => S, scene, get camera() { return camera; }, get player() { return player; }, groundAt, waterAt, surfaceAt, gradAt, fbm, saltK, roadAt: (x, z) => roadAt(Math.floor(x), Math.floor(z)), biome,
     rvF: (x, z) => fbm(x * 0.0016 + 77, z * 0.0016 - 31, 3, 101),
     regionAt, region: id => REGIONS.find(r => r.id === id), regionName: id => (REGIONS.find(r => r.id === id) || {}).name || '', areas: () => AREAS, area,
@@ -6583,6 +6648,6 @@ document.addEventListener('visibilitychange', () => { if (document.hidden && pla
 const hot = window.claude?.hot;
 hot?.snapshot?.(() => ({ S: snapshot(), playing }));
 if (hot?.ready) hot.ready(boot); else boot(hot?.data ?? {});
-window.__bc = { TRACK, driveT, eng: () => eng, GP, cam: d => { camDbg = d; }, pitch: v => { S.isoPitch = v; }, look: o => { Object.assign(S.look, o); buildCharacter(S.look); renderCreator(); }, crView: a => { if (creator) { creator.yaw = S.camYaw + a; crYaw.v = creator.yaw; } }, tp: (x, z) => { S.p.x = x; S.p.z = z; S.p.y = groundAt(x, z); streamChunks(x, z, true); }, setFlood: v => { flood = v; }, swim: () => swimming, forest, clutterAt, roadAt, ROADS, snowStatic, cellBiome, INST, sceneryAt, S: () => S, M, AREAS, REGIONS, groundAt, surfaceAt, animals, chunks, wx, biome, VR, DEF, rig: () => rig, cfg, buildRig, regionAt, hitAnimal, puncture, decals, sfx, audioInit, AC: () => AC, openShop, closeShop, shopSetCat, shopPick, shopBuy, shopColor, shopRig, shop, HOME, homeTrophies, homeParked, interactions: () => interactions().map(o => o.label), toggleView, aimState, OPTICS, fp: () => fpView, I, ragdoll: (x, y, z, sx, sy, sz) => ragdoll(new THREE.Vector3(x, y, z), new THREE.Vector3(sx || 0, sy || 0, sz || 0)), ragOn, HUMAN: () => HUMAN, CL, findCliff, startClimb, cliffAhead, climbFall, startRappel, bungee, dropAhead, travel: id => { S.cash += 1000; travelTo(REGIONS.find(r => r.id === id)); }, MG: () => MG, FA: () => FA, FSP, camera, buildFire, GUNS, shoot, equip: id => { if (!S.guns.own.includes(id)) S.guns.own.push(id); equipGun(id, true); }, renderer, scene, heavy: () => { const out = {}; scene.traverseVisible(o => { if (!o.isMesh && !o.isInstancedMesh) return; const g = o.geometry, t = (g.index ? g.index.count : g.attributes.position.count) / 3 * (o.isInstancedMesh ? o.count : 1), k = o.name || (o.isInstancedMesh ? 'inst' : o.isSkinnedMesh ? 'skinned' : 'mesh') + ':' + (o.parent && o.parent.name || ''); out[k] = (out[k] || 0) + t; }); return Object.entries(out).sort((a, b) => b[1] - a[1]).slice(0, 14).map(([k, v]) => k + ' ' + Math.round(v / 1000) + 'k'); }, INSTN: () => Object.fromEntries(Object.entries(INST).filter(([k, v]) => v.count).map(([k, v]) => [k, v.count])), addMesh: (k, x, z, s) => { const m = new THREE.Mesh(M[k], MAT); m.scale.setScalar(s || 1); m.position.set(x, groundAt(x, z), z); scene.add(m); return m.uuid; }, harvestFauna, fishFight, panFor, lightFire, tyreGame, misfireGame, gameCall: () => gameCall(callFor()),
+window.__bc = { gear: () => GEARO, TRACK, driveT, eng: () => eng, GP, cam: d => { camDbg = d; }, pitch: v => { S.isoPitch = v; }, look: o => { Object.assign(S.look, o); buildCharacter(S.look); renderCreator(); }, crView: a => { if (creator) { creator.yaw = S.camYaw + a; crYaw.v = creator.yaw; } }, tp: (x, z) => { S.p.x = x; S.p.z = z; S.p.y = groundAt(x, z); streamChunks(x, z, true); }, setFlood: v => { flood = v; }, swim: () => swimming, forest, clutterAt, roadAt, ROADS, snowStatic, cellBiome, INST, sceneryAt, S: () => S, M, AREAS, REGIONS, groundAt, surfaceAt, animals, chunks, wx, biome, VR, DEF, rig: () => rig, cfg, buildRig, regionAt, hitAnimal, puncture, decals, sfx, audioInit, AC: () => AC, openShop, closeShop, shopSetCat, shopPick, shopBuy, shopColor, shopRig, shop, HOME, homeTrophies, homeParked, interactions: () => interactions().map(o => o.label), toggleView, aimState, OPTICS, fp: () => fpView, I, ragdoll: (x, y, z, sx, sy, sz) => ragdoll(new THREE.Vector3(x, y, z), new THREE.Vector3(sx || 0, sy || 0, sz || 0)), ragOn, HUMAN: () => HUMAN, CL, findCliff, startClimb, cliffAhead, climbFall, startRappel, bungee, dropAhead, travel: id => { S.cash += 1000; travelTo(REGIONS.find(r => r.id === id)); }, MG: () => MG, FA: () => FA, FSP, camera, buildFire, GUNS, shoot, equip: id => { if (!S.guns.own.includes(id)) S.guns.own.push(id); equipGun(id, true); }, renderer, scene, heavy: () => { const out = {}; scene.traverseVisible(o => { if (!o.isMesh && !o.isInstancedMesh) return; const g = o.geometry, t = (g.index ? g.index.count : g.attributes.position.count) / 3 * (o.isInstancedMesh ? o.count : 1), k = o.name || (o.isInstancedMesh ? 'inst' : o.isSkinnedMesh ? 'skinned' : 'mesh') + ':' + (o.parent && o.parent.name || ''); out[k] = (out[k] || 0) + t; }); return Object.entries(out).sort((a, b) => b[1] - a[1]).slice(0, 14).map(([k, v]) => k + ' ' + Math.round(v / 1000) + 'k'); }, INSTN: () => Object.fromEntries(Object.entries(INST).filter(([k, v]) => v.count).map(([k, v]) => [k, v.count])), addMesh: (k, x, z, s) => { const m = new THREE.Mesh(M[k], MAT); m.scale.setScalar(s || 1); m.position.set(x, groundAt(x, z), z); scene.add(m); return m.uuid; }, harvestFauna, fishFight, panFor, lightFire, tyreGame, misfireGame, gameCall: () => gameCall(callFor()),
   CAR: () => CAR, SV: () => SV, DOGS: () => DOGS, PH: () => PH, CO: () => CO, LODGE, KENNEL, iceAt, cal, seasonW, homeExtras, buildLodge, newTick: () => 0, setDay: d => { S.day = d; updateSeason(0); }, stageCapture, grabFrame, JOBX, deter, landFish, herdIn, peerHit, PINGS, PHN: () => PHN, phoneSignal, TOWN: () => TOWN, dismountAll, HAZ: () => HAZ, RIV: () => RIV, HOR: () => HOR, LAND: () => LAND, DLG: () => DLG, spawnTrophy, passTime, area, openPanel, openMap, openWorld, closePanels, toast, showCard, showBanner, setTool, NAV: () => NAV };
 }

@@ -15,7 +15,7 @@ const OUT = '/tmp/claude-0/s/941083480021/scratchpad';
   await pg.screenshot({ path: OUT + '/s_title.png' });
   await pg.click('#bNew'); await pg.waitForTimeout(2000);
   await pg.screenshot({ path: OUT + '/s_creator.png' });
-  await pg.click('#crDone'); await pg.waitForTimeout(1500);
+  await pg.click('#crDone'); await pg.waitForTimeout(300); if (await pg.$('.kit')) await pg.click('#crDone'); await pg.waitForTimeout(1500);
   await pg.click('#wGo'); await pg.waitForTimeout(5000);
   await pg.evaluate(() => { __bc.S().time = 11; });
   await pg.waitForTimeout(1500);

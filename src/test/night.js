@@ -9,7 +9,7 @@ const OUT = '/tmp/claude-0/s/941083480021/scratchpad/night'; require('fs').mkdir
   await pg.route('https://cdn.jsdelivr.net/npm/three@0.170.0/**', r => r.fulfill({ path: path.join('/home/user/backcountry/test/node_modules/three', r.request().url().split('three@0.170.0/')[1]), contentType: 'application/javascript' }));
   await pg.goto('http://localhost:8123/index.html');
   await pg.waitForSelector('#tbtnrow:not([hidden])', { timeout: 240000 });
-  await pg.click('#bNew'); await pg.waitForTimeout(1200); await pg.click('#crDone'); await pg.waitForTimeout(1500);
+  await pg.click('#bNew'); await pg.waitForTimeout(1200); await pg.click('#crDone'); await pg.waitForTimeout(300); if (await pg.$('.kit')) await pg.click('#crDone'); await pg.waitForTimeout(1500);
   await pg.evaluate(() => { __bc.MG().auto = true; __bc.travel('basin'); }); await pg.waitForTimeout(6000);
   await pg.evaluate(() => { const S = __bc.S(); S.time = 22.8; S.tool = 0; }); await pg.waitForTimeout(2500);
   await pg.screenshot({ path: `${OUT}/dark.png` });

@@ -13,7 +13,7 @@ const tag = process.argv[2] || 'x', only = process.argv[3];
     await pg.route('https://cdn.jsdelivr.net/npm/three@0.170.0/**', r => r.fulfill({ path: path.join('/home/user/backcountry/test/node_modules/three', r.request().url().split('three@0.170.0/')[1]), contentType: 'application/javascript' }));
     await pg.goto('http://localhost:8123/index.html');
     await pg.waitForSelector('#tbtnrow:not([hidden])', { timeout: 240000 });
-    await pg.click('#bNew'); await pg.waitForTimeout(1200); await pg.click('#crDone'); await pg.waitForTimeout(2500);
+    await pg.click('#bNew'); await pg.waitForTimeout(1200); await pg.click('#crDone'); await pg.waitForTimeout(300); if (await pg.$('.kit')) await pg.click('#crDone'); await pg.waitForTimeout(2500);
     for (const [reg, times] of plan) {
       if (only && !only.split(',').includes(reg)) continue;
       await pg.evaluate(r => __bc.travel(r), reg); await pg.waitForTimeout(6000);

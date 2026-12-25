@@ -14,7 +14,7 @@ const OUT = '/tmp/claude-0/s/941083480021/scratchpad';
   const tag = vp.touch ? 'm_' : '';
   await pg.click('#bNew'); await pg.waitForTimeout(2000);
   await pg.screenshot({ path: OUT + '/w_' + tag + 'creator.png' });
-  await pg.click('#crDone'); await pg.waitForTimeout(2500);
+  await pg.click('#crDone'); await pg.waitForTimeout(300); if (await pg.$('.kit')) await pg.click('#crDone'); await pg.waitForTimeout(2500);
   await pg.screenshot({ path: OUT + '/w_' + tag + 'world.png' });
   await pg.click('[data-reg="wasatch"]'); await pg.waitForTimeout(500);
   await pg.screenshot({ path: OUT + '/w_' + tag + 'world2.png' });

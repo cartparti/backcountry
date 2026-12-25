@@ -31,7 +31,7 @@ export class PadNav {
     const R = this.root.el, all = [...R.querySelectorAll(PICK)];
     // anything else with a pointer cursor counts as pressable (cards, rows, app icons)
     for (const e of R.querySelectorAll('*')) if (!all.includes(e) && getComputedStyle(e).cursor === 'pointer' && !(e.parentElement && getComputedStyle(e.parentElement).cursor === 'pointer')) all.push(e);
-    return all.filter(e => !e.disabled && this.vis(e) && !all.some(o => o !== e && o.contains(e) && o.tagName === 'BUTTON'))
+    return all.filter(e => !e.disabled && !e.closest('[data-nopad]') && this.vis(e) && !all.some(o => o !== e && o.contains(e) && o.tagName === 'BUTTON'))
       .filter(e => { const r = e.getBoundingClientRect(); return r.bottom > 0 && r.right > 0 && r.top < innerHeight && r.left < innerWidth || this.scroller(e); });
   }
   scroller(el) { for (let e = el.parentElement; e && e !== document.body; e = e.parentElement) { const s = getComputedStyle(e); if (/(auto|scroll)/.test(s.overflowY + s.overflowX) && (e.scrollHeight > e.clientHeight + 2 || e.scrollWidth > e.clientWidth + 2)) return e; } return null; }
@@ -89,6 +89,7 @@ export class PadNav {
     else if (k === 'phone') E.phoneBack();
     else if (k === 'shop') E.closeShop();
     else if (k === 'panel' || k === 'bigmap' || k === 'world') E.closePanels();
+    else if (k === 'creator' && document.querySelector('#crTabs .kitTitle')) document.getElementById('crRand').click(); // starter kit: B goes back to the look
   }
   tab(d) {
     const R = this.root.el;
@@ -113,6 +114,9 @@ export class PadNav {
     // root changed (dialog opened, tab redrawn): pick a sensible start
     if (this.lastRoot !== root.el || !this.cur || !this.cur.isConnected || !root.el.contains(this.cur)) { this.lastRoot = root.el; const list = this.items(); this.setCur(list.length ? this.first(list) : null); }
     else if (!this.cur.classList.contains('padfocus')) this.cur.classList.add('padfocus');
+    { const ae = document.activeElement; // follow focus that the game moves itself (a new step, a re-rendered list)
+      if (ae && ae !== this.lastAE && ae !== this.cur && ae !== document.body && root.el.contains(ae) && ae.matches('button, input, select, a, [tabindex]')) this.setCur(ae);
+      this.lastAE = ae; }
     const ax = gp.axes[0] || 0, ay = gp.axes[1] || 0;
     let dx = btn(15) ? 1 : btn(14) ? -1 : Math.abs(ax) > 0.55 && Math.abs(ax) > Math.abs(ay) ? Math.sign(ax) : 0;
     let dy = btn(13) ? 1 : btn(12) ? -1 : Math.abs(ay) > 0.55 && Math.abs(ay) >= Math.abs(ax) ? Math.sign(ay) : 0;

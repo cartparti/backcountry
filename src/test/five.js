@@ -10,7 +10,7 @@ const { chromium, devices } = require('playwright'); const path = require('path'
   await pg.route('https://cdn.jsdelivr.net/npm/three@0.170.0/**', r => r.fulfill({ path: path.join(__dirname, 'node_modules/three', r.request().url().split('three@0.170.0/')[1]), contentType: 'application/javascript' }));
   await pg.route('https://fonts.googleapis.com/**', r => r.fulfill({ body: '', contentType: 'text/css' }));
   await pg.goto('http://localhost:8123/index.html'); await pg.waitForSelector('#tbtnrow:not([hidden])', { timeout: 120000 });
-  await pg.click('#bNew'); await pg.waitForTimeout(1500); await pg.click('#crDone'); await pg.waitForTimeout(1500);
+  await pg.click('#bNew'); await pg.waitForTimeout(1500); await pg.click('#crDone'); await pg.waitForTimeout(300); if (await pg.$('.kit')) await pg.click('#crDone'); await pg.waitForTimeout(1500);
   await pg.evaluate(() => __bc.travel('basin')); await pg.waitForTimeout(4500);
   await pg.evaluate(() => { if (__bc.MG()) __bc.MG().auto = true; __bc.S().cash = 50000; });
   const pre = mobile ? 'fm_' : 'f_', shot = async n => { await pg.waitForTimeout(400); await pg.screenshot({ path: `${out}/${pre}${n}.png` }); };

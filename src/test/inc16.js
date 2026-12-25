@@ -8,7 +8,7 @@ const { chromium } = require('playwright'); const path = require('path');
   await pg.route('https://fonts.googleapis.com/**', r => r.fulfill({ body: '', contentType: 'text/css' }));
   await pg.goto('http://localhost:8123/index.html');
   await pg.waitForSelector('#tbtnrow:not([hidden])', { timeout: 120000 });
-  await pg.click('#bNew'); await pg.waitForTimeout(1500); await pg.click('#crDone'); await pg.waitForTimeout(1500); await pg.evaluate(() => __bc.travel('basin')); await pg.waitForTimeout(4500);
+  await pg.click('#bNew'); await pg.waitForTimeout(1500); await pg.click('#crDone'); await pg.waitForTimeout(300); if (await pg.$('.kit')) await pg.click('#crDone'); await pg.waitForTimeout(1500); await pg.evaluate(() => __bc.travel('basin')); await pg.waitForTimeout(4500);
   await pg.evaluate(() => { if (__bc.MG()) __bc.MG().auto = true; });
   const ev = (f, a) => pg.evaluate(f, a);
   const shot = async n => { await pg.waitForTimeout(400); await pg.screenshot({ path: out + '/' + n + '.png' }); };

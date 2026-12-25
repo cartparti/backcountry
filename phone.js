@@ -11,6 +11,7 @@
 //   Weather   conditions now, sun times, the outlook and when game moves
 //   Light     the flashlight
 // Everything saved lives in S.phone. Text from other players is untrusted: it is always escaped.
+import { shopHTML, shopAfter, shopTick, tierCheck } from './market.js';
 import { GAME, PERMITS, SKILLS, YEAR, MONTHS, SEASON_NAMES, cal, inRange, rangeText } from './career.js';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -31,6 +32,7 @@ const SVG = {
   light: '<path d="M8 3.5h8l-1.5 5v12h-5v-12z"/><path d="M10 12.5h4"/>',
   ranger: '<path d="M12 2.5l7.5 3v6c0 5-3.4 8.6-7.5 10-4.1-1.4-7.5-5-7.5-10v-6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/>',
   back: '<path d="M15 5l-7 7 7 7"/>',
+  shop: '<path d="M5 8.5h14l-1.2 12H6.2z"/><path d="M9 10V7a3 3 0 0 1 6 0v3"/>',
   heart: '<path d="M12 20s-7.5-4.6-7.5-10A4.4 4.4 0 0 1 12 7.4 4.4 4.4 0 0 1 19.5 10c0 5.4-7.5 10-7.5 10z"/>',
   pin: '<path d="M12 21.5s6.5-6.6 6.5-11.5a6.5 6.5 0 0 0-13 0c0 4.9 6.5 11.5 6.5 11.5z"/><circle cx="12" cy="10" r="2.3"/>',
   plus: '<path d="M12 5v14M5 12h14"/>', minus: '<path d="M5 12h14"/>', target: '<circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/>',
@@ -76,13 +78,19 @@ export class Phone {
   toggle() { this.on ? this.close() : this.open(); }
   open(app) {
     this.build(); this.on = true; this.el.hidden = false; this.el.classList.remove('down'); this.go(app || this.app || 'home');
-    document.body.classList.add('phoneon'); this.E.click();
+    document.body.classList.add('phoneon'); if (this.shade) this.shade.hidden = false; this.E.click();
   }
-  close() { if (!this.on) return; this.on = false; this.el.classList.add('down'); document.body.classList.remove('phoneon'); setTimeout(() => { if (!this.on) this.el.hidden = true; }, 260); }
+  close() { if (!this.on) return; this.on = false; this.el.classList.add('down'); document.body.classList.remove('phoneon'); if (this.shade) this.shade.hidden = true; setTimeout(() => { if (!this.on) this.el.hidden = true; }, 260); }
   build() {
     if (this.el) return;
     const el = this.el = document.createElement('div'); el.id = 'phone'; el.hidden = true;
     el.innerHTML = `<div class="ph-frame"><div class="ph-screen"><div class="ph-bar"><b id="phClock"></b><i class="ph-notch"></i><span id="phSig"></span><span id="phBat"></span></div><div class="ph-body" id="phBody"></div><button class="ph-home" aria-label="Home"></button></div></div>`;
+    // a clear way out on every device: the round × on the frame, or a tap anywhere outside the phone
+    const x = document.createElement('button'); x.className = 'ph-x'; x.setAttribute('aria-label', 'Close phone'); x.dataset.nopad = '1'; /* touch and mouse only: B closes on a pad */ x.innerHTML = '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+    x.onclick = e => { e.stopPropagation(); this.close(); }; el.appendChild(x);
+    const sh = this.shade = document.createElement('div'); sh.id = 'phShade'; sh.hidden = true;
+    sh.addEventListener('pointerdown', e => { e.stopPropagation(); e.preventDefault(); this.close(); });
+    document.body.appendChild(sh);
     document.body.appendChild(el);
     el.querySelector('.ph-home').onclick = () => { if (this.app === 'home') this.close(); else this.go('home'); };
     el.addEventListener('pointerdown', e => e.stopPropagation());
@@ -109,7 +117,7 @@ export class Phone {
     else P.bat = Math.max(0, P.bat - dt * (100 / (E.daySeconds() * 3)) * (this.on ? 6 : 1) * (S.torch && !S.inTruck ? 2 : 1));
     if (P.bat <= 0 && this.on && this.app !== 'dead') this.go('dead');
     if (P.bat <= 0 && S.torch && !S.inTruck && E.torchFromPhone()) { S.torch = false; E.toast('Your phone died, and the flashlight with it.'); }
-    this.t -= dt; if (this.t <= 0) { this.t = 0.5; this.settle(); this.status(); if (this.on && (this.app === 'feed' || this.app === 'quests' || this.app === 'map' || this.app === 'home')) this.refreshLive(); }
+    this.t -= dt; if (this.t <= 0) { this.t = 0.5; this.settle(); shopTick(this); tierCheck(this); this.status(); if (this.on && (this.app === 'feed' || this.app === 'quests' || this.app === 'map' || this.app === 'home')) this.refreshLive(); }
     // other rangers post sightings now and then: real hints at what's around
     this.feedT -= dt; if (this.feedT <= 0) { this.feedT = E.daySeconds() / 4 * rand(0.6, 1.4); this.npcPost(); }
     const hud = E.hudBadge(); if (hud) { const n = P.unread + P.posts.filter(p => p.newLikes).length; hud.textContent = n ? String(Math.min(n, 9)) : ''; hud.hidden = !n; }
@@ -153,8 +161,10 @@ export class Phone {
     return `<div class="ph-wall"></div><div class="ph-widget">${this.widget()}</div>
       <div class="ph-grid">${APPS.map(([id, n, c1, c2]) => `<button class="ph-app" data-go="${id}"><i style="background:linear-gradient(160deg,${c1},${c2})">${ic(id)}<em data-badge="${id}" ${this.badge(id) ? '' : 'hidden'}>${this.badge(id) || ''}</em></i><span>${n}</span></button>`).join('')}</div>
       ${last ? `<button class="ph-card" data-go="feed"><img src="${last.url && last.url.startsWith('data:image/') ? last.url : ''}" alt=""><div><b>${esc(last.title)}</b><small>${ic('heart', 'hs')} ${kfmt(last.likes)} · ${kfmt(P.followers)} followers</small></div></button>` : `<p class="ph-tip">Tip: take a photo with ${esc(this.E.key('photo'))}, then post it on Trailfeed for rep and money.</p>`}
-      <div class="ph-dock"><button class="ph-app sm" data-go="light"><i style="background:${this.E.S().torch ? 'linear-gradient(160deg,#ffe58a,#e0a020)' : 'linear-gradient(160deg,#4a4a52,#2a2a30)'}">${ic('light')}</i></button></div>`;
+      <div class="ph-dock"><button class="ph-app sm" data-go="shop" aria-label="Trailhead store"><i style="background:linear-gradient(160deg,#f0a040,#c0581a)">${ic('shop')}</i></button><button class="ph-app sm" data-go="light" aria-label="Flashlight"><i style="background:${this.E.S().torch ? 'linear-gradient(160deg,#ffe58a,#e0a020)' : 'linear-gradient(160deg,#4a4a52,#2a2a30)'}">${ic('light')}</i></button></div>`;
   }
+  app_shop() { return shopHTML(this); }
+  after_shop(b) { shopAfter(this, b); }
   app_light() { const S = this.E.S(); this.E.toggleTorch(); this.app = 'home'; return this.app_home(); }
   app_dead() {
     return `<div class="ph-dead">${ic('light')}<b>Battery dead</b><p>Charge it in your rig, at a ranger station, in the cabin or the lodge.${(this.E.S().inv.powerbank || 0) > 0 ? '' : ' A power bank from the outfitter keeps you going in the field.'}</p>${(this.E.S().inv.powerbank || 0) > 0 ? '<button class="btn hot" id="phPB">Use a power bank</button>' : ''}</div>`;

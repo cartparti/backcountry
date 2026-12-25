@@ -7,7 +7,7 @@ const { chromium } = require('playwright'); const path = require('path');
   await pg.route('https://fonts.googleapis.com/**', r => r.fulfill({ body: '', contentType: 'text/css' }));
   await pg.goto('http://localhost:8123/index.html');
   await pg.waitForSelector('#tbtnrow:not([hidden])', { timeout: 120000 });
-  await pg.click('#bNew'); await pg.waitForTimeout(1500); await pg.click('#crDone'); await pg.waitForTimeout(1500); await pg.evaluate(() => __bc.travel('basin')); await pg.waitForTimeout(2000 + 2500);
+  await pg.click('#bNew'); await pg.waitForTimeout(1500); await pg.click('#crDone'); await pg.waitForTimeout(300); if (await pg.$('.kit')) await pg.click('#crDone'); await pg.waitForTimeout(1500); await pg.evaluate(() => __bc.travel('basin')); await pg.waitForTimeout(2000 + 2500);
   await pg.evaluate(() => { if (__bc.MG()) __bc.MG().auto = true; }); // minigames resolve instantly in tests
   const st = () => pg.evaluate(() => { const S = __bc.S(), c = __bc.cfg(); return { inTruck: S.inTruck, x: +S.veh.x.toFixed(1), z: +S.veh.z.toFixed(1), fuel: +c.fuel.toFixed(2), cash: S.cash, mag: S.guns.mag[S.guns.cur], camp: !!S.camp, prompt: document.getElementById('prompt').textContent, status: __bc.VR.status, surf: __bc.VR.surf }; });
   await pg.evaluate(() => { const S = __bc.S(); S.p.x = S.veh.x + 2.8; S.p.z = S.veh.z; });

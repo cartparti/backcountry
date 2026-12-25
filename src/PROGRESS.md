@@ -473,3 +473,30 @@ The user asked for no clutter, no overlap, accessible menus and good colours, ab
   - In pad mode the smallest HUD text is lifted ×1.15 for the Deck's small screen.
 - **Fixed:** `Hazards.unbury` when nobody was buried charged a $400 rescue and threw an error.
 - **Tests:** test/padtest.js (26 checks of gamepad menu navigation) and test/uiaudit.js.
+
+## Increment 20: phone close, hat fit, body flow, starter kit, clearer scopes, clothing stats, Trailhead store
+The user asked for a way out of the phone on mobile, hats with no hair through them, less quick and robotic movement with more physics, a choice of 3 starter trucks and 3 rifles, clothing upsides and downsides, an "Amazon"-like phone store with better region-specific gear unlocked by earnings, and clearer scopes.
+- **Phone:** a round × on the frame (top-right, clear of the clock) and a dim backdrop; tapping outside the phone closes it. The × is touch/mouse only (`data-nopad`); a pad uses B. padnav now follows focus the game moves itself.
+- **Hats (blocky.js):** under a hat, hair is trimmed at the hat's lower edge (`COVER` per hat), so nothing pokes through crowns or brims. Open-top headwear (visor, headlamp, earmuffs) leaves hair alone. Wrap straps and goggles sit outside the hair. Checked with test/hats.js: every hat on every hairstyle, three views.
+- **Movement (human.js, game.js):**
+  - Walk 2.3 m/s, run 5.6 m/s. Strides are longer, cadence slower (exponent 0.5), and the run cycle blends in later.
+  - Softer starts and stops (kA 3.6 / 5.2). Turning is a damped angular spring on `p.faceV`.
+  - The muscle springs are softer and slightly under-damped. New `INERTIA` throws the torso, head and arms with forward, sideways and turning acceleration.
+  - Test: test/walk.js films start, walk, run, turn and stop from the side.
+- **Starter kit:** "Next: starter kit" after the creator. Pick a truck (Ridgeback, Trailrunner, Juniper) and a rifle (.30-06, .30-30 lever, .243), each with upsides and downsides. B or Back returns to the look. Test: test/kit.js. All tests click #crDone a second time when `.kit` shows.
+- **Scopes:**
+  - A bigger lens (r 44) with a lighter edge, and the duplex reticle gets a lit dot.
+  - Magnification scales haze and fog distances, so the target is effectively N× closer.
+  - Exposure lifts with darkness only, so snow doesn't blow out at noon.
+  - The hotbar fades and the region banner and cards hide while scoped (`body.scoped`). Test: test/scope2.js `<out> <port> <hour>`.
+- **gear.js:** stats for every wearable: warmth, vent, rain, wade, shade, sense (animal notice range), dry/snow/mud/rock speed, carry, drink, sway. `outfit()` totals them, `traits()` turns them into plain upsides and downsides.
+  - survival.js uses warmth, shade and vent for felt temperature (a parka in the desert at 3 pm ≈ 53 °C felt), plus drink for thirst and sway for aim. Heat and cold warnings name the clothing cause.
+  - game.js applies footing speed per ground, rain and wade to soaking, and sense to herd animals and fauna `senseK`. horses.js `cap()` adds pack carry.
+  - The creator shows the last-picked item's upsides and downsides in its own strip (#crTraits) above the footer on the Clothes and Gear tabs.
+- **market.js (Trailhead):** the shopping-bag app in the phone dock.
+  - 34 items for Desert, Alpine & snow, Rivers & rain, Timber & hunting and All-round, in tiers Trail / Field ($2.5k) / Expedition ($9k) / Pro ($25k) of career earnings (`S.earned`, counted from any rise in cash).
+  - Shows advice for the current region's needs.
+  - Free delivery in 6 game hours (it arrives while you play, with a message), or courier at +20% to wear it now. Ordering needs signal.
+  - Your gear: Wear / Take off. Bought items override the base item's stats while that look is worn (`S.gear[slot]`, `S.closet`, `S.orders`).
+  - Test: test/market.js `<out> [pc|mobile|port]`.
+- **Audit fixes:** on touch screens every phone control is now at least 40 px (back, seg tabs, chips, zoom, camera buttons, store buttons), small print is at least 11 px, and badge contrast is fixed. uiaudit.js now also covers the starter kit and the store (`kit`, `phone_shop`), and skips `.ph-home`, whose 5 px bar has a 41 px `::after` tap area.

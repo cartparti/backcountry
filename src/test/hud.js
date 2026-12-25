@@ -13,7 +13,7 @@ const OUT = '/tmp/claude-0/s/941083480021/scratchpad';
     await pg.waitForSelector('#tbtnrow:not([hidden])', { timeout: 240000 });
     await pg.waitForTimeout(1500); await pg.screenshot({ path: `${OUT}/hud_${tag}_title.png` });
     await pg.click('#bNew'); await pg.waitForTimeout(1500); await pg.screenshot({ path: `${OUT}/hud_${tag}_creator.png` });
-    await pg.click('#crDone'); await pg.waitForTimeout(3000);
+    await pg.click('#crDone'); await pg.waitForTimeout(300); if (await pg.$('.kit')) await pg.click('#crDone'); await pg.waitForTimeout(3000);
     await pg.evaluate(() => { if (__bc.MG()) __bc.MG().auto = true; }); // minigames resolve instantly in tests
     await pg.evaluate(() => __bc.travel('wasatch')); await pg.waitForTimeout(7000);
     await pg.evaluate(() => { const S = __bc.S(); S.time = 15; S.wx = { type: 'clear', t: 9999 }; __bc.wx.k = 0; __bc.wx.c = 0; S.hunger = 15; });

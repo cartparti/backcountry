@@ -13,7 +13,7 @@ const OUT = '/tmp/claude-0/s/941083480021/scratchpad';
   await pg.goto('http://localhost:8123/index.html');
   await pg.waitForSelector('#tbtnrow:not([hidden])', { timeout: 240000 });
   console.log('boot ms', Date.now() - t0);
-  await pg.click('#bNew'); await pg.waitForTimeout(1200); await pg.click('#crDone'); await pg.waitForTimeout(1500);
+  await pg.click('#bNew'); await pg.waitForTimeout(1200); await pg.click('#crDone'); await pg.waitForTimeout(300); if (await pg.$('.kit')) await pg.click('#crDone'); await pg.waitForTimeout(1500);
   await pg.screenshot({ path: OUT + '/r_world.png' });
   if (await pg.isVisible('#wGo')) await pg.click('#wGo'); await pg.waitForTimeout(4000);
   const only = (process.argv[2] || 'basin,wasatch,salt,redcanyon,silver').split(',');

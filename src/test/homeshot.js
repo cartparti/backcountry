@@ -8,7 +8,7 @@ const path = require('path');
   pg.on('pageerror', e => console.log('PAGEERROR', e.message));
   await pg.goto('http://localhost:8123/index.html');
   await pg.waitForSelector('#tbtnrow:not([hidden])', { timeout: 240000 });
-  await pg.click('#bNew'); await pg.waitForTimeout(1200); await pg.click('#crDone'); await pg.waitForTimeout(2500);
+  await pg.click('#bNew'); await pg.waitForTimeout(1200); await pg.click('#crDone'); await pg.waitForTimeout(300); if (await pg.$('.kit')) await pg.click('#crDone'); await pg.waitForTimeout(2500);
   await pg.evaluate(() => { __bc.MG().auto = true; const S = __bc.S(); S.time = 11; const H = __bc.HOME; __bc.tp(H.at.x + 7, H.at.z + 9); S.p.face = Math.PI; S.camYaw = 0.5; });
   await pg.waitForTimeout(3000); await pg.screenshot({ path: '/tmp/claude-0/s/941083480021/scratchpad/home_over.png' });
   await pg.evaluate(() => { __bc.toggleView(); const S = __bc.S(); __bc.tp(__bc.HOME.at.x + 5, __bc.HOME.at.z + 14); S.camYaw = 0.35; S.camPitch = 0.05; });

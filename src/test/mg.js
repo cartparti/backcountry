@@ -11,7 +11,7 @@ const OUT = '/tmp/claude-0/s/941083480021/scratchpad/mg', DEV = process.env.DEV 
   await pg.route('https://cdn.jsdelivr.net/npm/three@0.170.0/**', r => r.fulfill({ path: path.join('/home/user/backcountry/test/node_modules/three', r.request().url().split('three@0.170.0/')[1]), contentType: 'application/javascript' }));
   await pg.goto('http://localhost:8123/index.html');
   await pg.waitForSelector('#tbtnrow:not([hidden])', { timeout: 240000 });
-  await pg.click('#bNew'); await pg.waitForTimeout(1200); await pg.click('#crDone'); await pg.waitForTimeout(3500);
+  await pg.click('#bNew'); await pg.waitForTimeout(1200); await pg.click('#crDone'); await pg.waitForTimeout(300); if (await pg.$('.kit')) await pg.click('#crDone'); await pg.waitForTimeout(3500);
   const games = (process.env.G || 'dress,call,fight,flycast,crux,lugs,misfire,weld,fire,pan,cook').split(',');
   const opts = { dress: { name: 'mule deer buck' }, call: { type: 'bugle' }, fight: { sp: { name: 'Rainbow trout', pull: 0.8, style: 'jumper' }, kg: 1.8 }, flycast: {}, crux: { hard: 1 }, lugs: { nuts: 6 }, misfire: { cyl: 6 }, weld: {}, fire: {}, pan: { metal: 'silver', rich: 1 }, cook: { items: ['steak', 'steak', 'fish'] } };
   for (const g of games) {

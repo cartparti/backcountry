@@ -8,7 +8,7 @@ const { chromium } = require('playwright'); const path = require('path');
   await pg.route('https://cdn.jsdelivr.net/npm/three@0.170.0/**', r => r.fulfill({ path: path.join(__dirname, 'node_modules/three', r.request().url().split('three@0.170.0/')[1]), contentType: 'application/javascript' }));
   await pg.route('https://fonts.googleapis.com/**', r => r.fulfill({ body: '', contentType: 'text/css' }));
   await pg.goto('http://localhost:8123/index.html'); await pg.waitForSelector('#tbtnrow:not([hidden])', { timeout: 120000 });
-  await pg.click('#bNew'); await pg.waitForTimeout(1500); await pg.click('#crDone'); await pg.waitForTimeout(2500);
+  await pg.click('#bNew'); await pg.waitForTimeout(1500); await pg.click('#crDone'); await pg.waitForTimeout(300); if (await pg.$('.kit')) await pg.click('#crDone'); await pg.waitForTimeout(2500);
   await pg.evaluate(() => __bc.travel('basin')); await pg.waitForTimeout(4500);
   await pg.addStyleTag({ content: '#photoui,#hud,#hotbar,#toasts,#card,#banner,#prompt,#phoneBtn,#racehud{display:none!important}' });
   const ev = (f, a) => pg.evaluate(f, a), wait = ms => pg.waitForTimeout(ms);

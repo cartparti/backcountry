@@ -4,20 +4,11 @@
 //   S.body     { hp, water, heat, inj: [{ type, t, sev }], sick }
 //   S.inv      water (litres in the canteen), firstaid (kits), filter (0/1), spray (bear-spray cans)
 
+import { outfit } from './gear.js';
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const lerp = (a, b, t) => a + (b - a) * t;
 
-// how warm each item keeps you (°C of felt temperature)
-const INSUL = {
-  top: { tee: 0, tank: -1, henley: 2, rolled: 1, rugby: 3, flannel: 4, buffalo: 5, sweater: 7, hoodie: 6, vest: 6, huntvest: 4, denim: 7, shell: 6, puffer: 12, parka: 15, camo: 9 },
-  legs: { shorts: -2, skirt: -1, joggers: 2, chinos: 2, jeans: 3, cargo: 3, hiking: 3, camo: 4, overalls: 5, bibs: 9, waders: 4 },
-  hat: { none: 0, beanie: 2, pom: 2, trapper: 4, earmuffs: 1, helmet: 1 },
-  gloves: { none: 0, work: 1, fingerless: 0.5, mitts: 2 },
-  neck: { none: 0, scarf: 1.5, gaiter: 1, bandana: 0 },
-  boots: { sandals: -1.5, runners: 0, moccasins: 0.5, hiking: 1, cowboy: 1, muck: 1.5, mountain: 2.5 },
-};
-// a hat that shades you in the desert sun
-const SHADE = { sunhat: 4, boonie: 3, cowboy: 3, bucket: 2.5, cap: 1.5, trucker: 1.5, blaze: 1.5, visor: 1, flatcap: 1 };
+// what each piece of clothing does lives in gear.js
 const REGION_T = { wasatch: -3, home: 7, basin: 11, salt: 15, silver: 19, redcanyon: 17 };
 const DESERT = { salt: 1, silver: 1, redcanyon: 1, basin: 0.6 };
 
@@ -66,10 +57,7 @@ export class Survival {
     const wx = ctx.wx, weather = -(wx.k * (wx.snowy ? 7 : 4)) - (ctx.wind || 0) * 0.5;
     return rT + seasonal + diurnal + alt + weather;
   }
-  insulation(look) {
-    let t = 0; for (const k in INSUL) t += (INSUL[k][look[k]] ?? 0);
-    return t;
-  }
+  insulation(look) { return outfit(look, this.E.S().gear).warm; }
   update(dt, ctx) {
     const E = this.E, S = E.S(), B = this.B, M = ctx.mods, gdt = dt / E.daySeconds(); // fraction of a game day
     if (ctx.paused) return;
@@ -79,8 +67,10 @@ export class Survival {
     const src = ctx.inSpring ? 22 : ctx.indoors ? 18 : ctx.inTruck ? 16 : ctx.nearFire ? 20 : ctx.inTent ? 12 : 0;
     const work = ctx.moving ? (ctx.sprint ? 4 : 2) : 0;
     const sun = ctx.dayK * (1 - ctx.wx.k) * (DESERT[ctx.region] ? 1 : 0.5) * (ctx.inTruck || ctx.indoors ? 0 : 1);
-    const shade = SHADE[ctx.look.hat] || 0;
-    const felt = this.felt = amb + this.insulation(ctx.look) - wet + src + work + sun * Math.max(0, 7 - shade);
+    const o = this.gear = outfit(ctx.look, S.gear), shade = o.shade;
+    // breathable clothes shed heat once it's warm out; heavy, sealed ones trap it
+    const ventK = clamp((amb - 16) / 12, 0, 1) * (ctx.inTruck || ctx.indoors ? 0 : 1);
+    const felt = this.felt = amb + o.warm - wet + src + work + sun * Math.max(0, 7 - shade) - o.vent * ventK * (1 + sun);
     // cold: below 10 °C felt you lose warmth, faster the colder it is; above 14 you recover
     if (felt < 10) S.warmth = Math.max(0, S.warmth - dt * (10 - felt) * 0.055 * M.drain);
     else if (felt > 14) S.warmth = Math.min(100, S.warmth + dt * (src ? 9 : Math.min(3, (felt - 14) * 0.25)));
@@ -89,17 +79,17 @@ export class Survival {
     if (hot > 0 && !ctx.inTruck && !ctx.indoors) B.heat = clamp(B.heat + dt * hot * 0.012 * (B.water < 30 ? 2 : 1) * (ctx.sprint ? 1.6 : 1), 0, 1);
     else B.heat = clamp(B.heat - dt * 0.02 * (ctx.inTruck || ctx.indoors || ctx.swimming ? 3 : 1), 0, 1);
     // ---- thirst: a full canteen-day of water, more in the heat and when working
-    const sick = this.has('sick'), drainW = (1 + Math.max(0, hot) * 0.06 + (ctx.sprint ? 0.6 : 0) + (ctx.climbing ? 0.5 : 0)) * (sick ? 2 : 1) * M.drain;
+    const sick = this.has('sick'), drainW = (this.gear ? this.gear.drink : 1) * (1 + Math.max(0, hot) * 0.06 + (ctx.sprint ? 0.6 : 0) + (ctx.climbing ? 0.5 : 0)) * (sick ? 2 : 1) * M.drain;
     B.water = clamp(B.water - gdt * 100 / 1.15 * drainW, 0, 100);
     // ---- health
     const warmK = S.warmth / 100;
     let dmg = 0, why = '';
     if (S.warmth < 8) { dmg += dt * 0.35; why = 'Hypothermia: you collapse in the cold.'; this.warn('cold', 'Hypothermia setting in. Get to a fire, your rig or a cabin, now.'); }
-    else if (S.warmth < 25) this.warn('cool', `You're shivering hard (${Math.round(felt)}°C felt). Layer up or find warmth.`);
+    else if (S.warmth < 25) this.warn('cool', `You're shivering hard (${Math.round(felt)}°C felt). ${(S.soaked || 0) > 0.4 && this.gear && this.gear.rain < 0.5 ? 'You’re soaked through: a rain layer would keep you dry. ' : ''}Layer up or find warmth.`);
     if (B.water < 4) { dmg += dt * 0.25; why = why || 'Dehydrated, you collapse.'; this.warn('dry', 'Severely dehydrated. Drink now.'); }
     else if (B.water < 22) this.warn('thirst', 'You’re thirsty. Drink from your canteen (Eat/Drink) or refill at a creek.');
     if (B.heat > 0.75) { dmg += dt * 0.3 * B.heat; why = why || 'Heat stroke: you collapse in the sun.'; this.warn('heat', 'Heat exhaustion! Get shade (your rig), drink, and rest.'); }
-    else if (B.heat > 0.4) this.warn('warm', 'You’re overheating. Slow down, drink, find shade.');
+    else if (B.heat > 0.4) this.warn('warm', this.gear && this.gear.warm > 8 ? 'You’re overheating: your clothes are too warm for this heat. Change into lighter layers (Journal, then Character), drink, find shade.' : this.gear && this.gear.shade < 2 && DESERT[ctx.region] ? 'You’re overheating in the sun. A wide-brim hat would help. Drink and find shade.' : 'You’re overheating. Slow down, drink, find shade.');
     if (S.hunger < 3) { dmg += dt * 0.15; why = why || 'Weak with hunger, you collapse.'; }
     // injuries tick
     for (const i of B.inj.slice()) {
@@ -119,6 +109,7 @@ export class Survival {
     const B = this.B, S = this.E.S(); let speed = 1, sprint = true, sway = 1, climb = true;
     for (const i of B.inj) { const I = INJURY[i.type], k = i.treated ? I.after : 1; if (I.speed) speed *= lerp(1, I.speed, k); if (I.slow) speed *= lerp(1, I.slow, k); if (I.sprint === false && (!i.treated || I.after > 0.3)) sprint = false; if (I.aim) sway *= lerp(1, I.aim, k); if (I.climb === false && !i.treated) climb = false; }
     if (S.warmth < 30) sway *= 1 + (30 - S.warmth) / 30 * 1.5; // shivering
+    if (this.gear) sway *= this.gear.sway; // thick mittens on the trigger
     if (B.heat > 0.4) { sway *= 1 + B.heat; speed *= 1 - B.heat * 0.25; }
     if (B.hp < 30) { speed *= 0.8; sprint = sprint && B.hp > 15; }
     if (B.water < 10) speed *= 0.85;

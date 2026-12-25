@@ -82,7 +82,7 @@ canvas[data-icon]{image-rendering:pixelated}
 #climbui .gb{width:220px;height:10px;border-radius:99px;background:rgba(0,0,0,.55);border:2px solid rgba(0,0,0,.6);overflow:hidden}
 #climbui i{display:block;height:100%;width:100%;background:linear-gradient(90deg,#e8c46a,#fff1c4);border-radius:99px;transition:width .15s}#climbui i.low{background:linear-gradient(90deg,#d8342a,#ff7a4a)}
 #climbui span{font-family:var(--disp);font-size:16px;color:var(--cream);text-shadow:0 2px 0 #000}
-#zoomui{position:absolute;left:min(calc(50% + 41vmin),calc(100% - 76px - var(--sr)));top:50%;transform:translateY(-50%);display:flex;flex-direction:column-reverse;align-items:center;gap:10px;pointer-events:auto}
+#zoomui{position:absolute;left:min(calc(50% + 46vmin),calc(100% - 76px - var(--sr)));top:50%;transform:translateY(-50%);display:flex;flex-direction:column-reverse;align-items:center;gap:10px;pointer-events:auto}
 #zoomui button{width:52px;height:52px;border-radius:50%;background:rgba(12,22,17,.8);border:2px solid rgba(0,0,0,.6);color:var(--cream);font-family:var(--disp);font-size:26px;line-height:1}
 #zoomui b{font-family:var(--disp);font-size:22px;color:var(--cream);text-shadow:0 2px 0 #000;min-width:52px;text-align:center}
 .optic{display:grid;grid-template-columns:1fr auto;gap:12px;align-items:center;padding:10px 14px;margin-bottom:8px;border-radius:12px;background:rgba(0,0,0,.22);border:2px solid rgba(0,0,0,.4)}
@@ -215,6 +215,27 @@ body.touch #phoneBtn{right:auto;left:calc(236px + var(--sl));top:calc(12px + var
 .ph-tip{margin-top:18px;font-size:12px;opacity:.75;text-align:center;padding:0 10px}
 .ph-dock{position:absolute;left:14px;right:14px;bottom:22px;display:flex;justify-content:center;padding:10px;border-radius:26px;background:rgba(255,255,255,.12);backdrop-filter:blur(14px)}
 .ph-dock .ph-app i{width:46px;height:46px;border-radius:13px}
+.ph-dock{gap:14px}
+.mk-cash{font:800 14px system-ui;color:#7ee0a8;padding-right:4px}
+.mk-tier{display:grid;gap:7px;padding:10px 12px;margin:0 0 10px;border-radius:14px;background:linear-gradient(135deg,rgba(240,160,64,.18),rgba(255,255,255,.05))}
+.mk-tier b{display:block;font-size:14px}.mk-tier small{font-size:12px;opacity:.8}.mk-tier em{font-style:normal;color:#ffc27a;font-weight:800}
+.mk-tier>i{display:block;height:6px;border-radius:99px;background:rgba(255,255,255,.1);overflow:hidden}.mk-tier>i span{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,#f0a040,#ffd27a)}
+.mk-regs{margin-bottom:8px}
+.mk-list{display:grid;gap:9px;margin:6px 0 10px}
+.mk-card{display:grid;grid-template-columns:auto 1fr auto;gap:10px;align-items:start;padding:10px;border-radius:16px;background:rgba(255,255,255,.06)}
+.mk-card.locked{opacity:.55}
+.mk-sw{display:grid;place-items:center;width:46px;height:46px;border-radius:13px;color:rgba(255,255,255,.92);box-shadow:inset 0 0 0 1px rgba(255,255,255,.15)}
+.mk-sw svg{width:26px;height:26px;filter:drop-shadow(0 1px 1px rgba(0,0,0,.5))}
+.mk-main{min-width:0}.mk-top{display:flex;align-items:baseline;gap:6px;flex-wrap:wrap}.mk-top b{font-size:13.5px}
+.mk-top em{font-style:normal;font:800 9.5px system-ui;letter-spacing:.8px;text-transform:uppercase;padding:2px 6px;border-radius:99px;background:rgba(255,255,255,.1)}
+.mk-top em.t2{color:#9ad6ff}.mk-top em.t3{color:#c9a6ff}.mk-top em.t4{color:#ffd27a}
+.mk-main small{display:block;font-size:11.5px;opacity:.75;margin:2px 0 5px;line-height:1.35}
+.mk-tr{display:flex;flex-wrap:wrap;gap:3px 5px;font-size:11px;line-height:1.2}.mk-tr i{font-style:normal;padding:2px 6px;border-radius:99px;background:rgba(255,255,255,.06)}
+.mk-tr .up{color:#9fe6c8}.mk-tr .dn{color:#ffb19c}.mk-tr .up::before{content:'+ '}.mk-tr .dn::before{content:'− '}
+.mk-act{align-self:center}.mk-btn{border:0;border-radius:99px;padding:8px 12px;min-height:36px;font:800 12.5px system-ui;background:rgba(255,255,255,.14);color:#fff;cursor:pointer;white-space:nowrap}
+.mk-btn.buy{background:linear-gradient(160deg,#f0a040,#d0681e)}.mk-btn:active{transform:scale(.95)}
+.mk-lock,.mk-on{display:block;max-width:76px;text-align:center;font:700 10.5px/1.25 system-ui;opacity:.8}.mk-on{color:#7ee0a8}
+#dlg .mk-tr{font-size:12.5px;margin:8px 0}#dlg .mk-bal{opacity:.75;font-size:13px}
 .ph-head{position:sticky;top:0;z-index:4;display:flex;align-items:center;gap:6px;margin:0 -14px 8px;padding:6px 10px 10px;background:linear-gradient(#0d1512 70%,rgba(13,21,18,0));}
 .ph-head b{flex:1;font-size:18px;font-weight:800}
 .ph-back,.ph-iconbtn{width:34px;height:34px;border-radius:50%;border:0;background:rgba(255,255,255,.1);color:#fff;display:grid;place-items:center;padding:0;cursor:pointer}
@@ -407,6 +428,24 @@ input[type=range]{accent-color:var(--blaze);padding:0 6px}
 .chip.on{background:linear-gradient(#ffa24e,#ff6d12);color:#2a1406;border-color:#0b1310}
 #crFoot{display:flex;gap:10px;padding:12px 18px;border-top:2px solid rgba(0,0,0,.35);background:rgba(0,0,0,.2)}
 #crFoot .btn{flex:1}
+.kitTitle{font:800 20px/1.2 var(--disp);letter-spacing:.5px;color:var(--cream);padding:4px 0}
+.kits{display:grid;gap:8px}
+.kit{display:grid;gap:4px;text-align:left;padding:11px 13px;border-radius:12px;border:2px solid rgba(255,255,255,.08);background:rgba(255,255,255,.04);color:var(--cream);font:inherit;cursor:pointer}
+.kit.on{border-color:var(--blaze);background:rgba(233,133,58,.12)}
+.kit:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+.kitHd{display:flex;align-items:baseline;justify-content:space-between;gap:8px}.kitHd b{font-size:15px}
+.kitHd em{font-style:normal;font-size:11px;font-weight:800;letter-spacing:1px;text-transform:uppercase;color:var(--blaze2);white-space:nowrap}
+.kitSub{font-size:12px;color:var(--muted)}
+.kitPros{display:flex;flex-wrap:wrap;gap:4px 10px;font-size:12px}.kitPros i{font-style:normal}
+.kitPros .up::before{content:'+ ';color:var(--teal);font-weight:900}.kitPros .dn::before{content:'− ';color:#ff8a6a;font-weight:900}
+.traits{display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;padding:9px 18px 10px;font-size:12px;line-height:1.2;background:rgba(0,0,0,.22);border-top:1px solid rgba(255,255,255,.08)}
+#crTraits[hidden]{display:none}
+@media (orientation:landscape) and (max-height:500px){.traits{padding:6px 12px 7px}}
+.traits i{font-style:normal;padding:3px 7px;border-radius:99px;background:rgba(255,255,255,.05)}
+.traits .up{color:#9fe6c8}.traits .up::before{content:'+ ';font-weight:900;color:var(--teal)}
+.traits .dn{color:#ffb19c}.traits .dn::before{content:'− ';font-weight:900;color:#ff8a6a}
+.traits .tm{font-size:11px;letter-spacing:.8px;text-transform:uppercase;color:var(--gold);padding:3px 0;margin-right:2px}
+.kitNote{font-size:12px;color:var(--muted);margin:12px 0 0}
 /* ---------- world map ---------- */
 #world{position:fixed;inset:0;display:grid;place-items:center;background:radial-gradient(circle at 50% 40%,rgba(9,17,13,.6),rgba(5,9,7,.88));padding:calc(12px + var(--st)) 12px calc(12px + var(--sb))}
 #wBox{width:min(1080px,100%);max-height:100%;display:flex;flex-direction:column;overflow:hidden;animation:rise .3s cubic-bezier(.2,1.2,.4,1)}
@@ -928,6 +967,30 @@ body.touch #phoneBtn{left:min(calc(236px + var(--sl)),calc(100vw - 172px - var(-
   /* the gap between the toast column and the action buttons: centre the prompt in it */
   body.touch #prompt{left:calc(60.5vw - 96px)!important;max-width:calc(79vw - 250px)!important;letter-spacing:1px!important}
 }
+/* phone: a close button on the frame's corner, and a tap outside closes it */
+#phShade{position:fixed;inset:0;z-index:29;background:rgba(4,8,6,.28);animation:phShadeIn .2s both}@keyframes phShadeIn{from{opacity:0}}
+#phShade[hidden]{display:none}
+.ph-x{position:absolute;top:-14px;left:-14px;z-index:8;width:44px;height:44px;border-radius:50%;border:0;padding:0;display:grid;place-items:center;cursor:pointer;
+  background:#f4efe6;color:#15181a;box-shadow:0 4px 14px rgba(0,0,0,.45),0 0 0 3px rgba(21,24,26,.55)}
+.ph-x svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:round}
+.ph-x:active{transform:scale(.92)}
+#phone.down .ph-x{opacity:0}
+/* touch: every phone control finger-sized (40 px), small print at least 11 px */
+body.touch .ph-back,body.touch .ph-iconbtn{width:40px;height:40px}
+body.touch .ph-seg button{min-height:40px}
+body.touch .ph-chips button{min-height:40px;padding:8px 12px}
+body.touch .ph-zoom button{min-width:40px;min-height:40px}
+body.touch #phOpenCam,body.touch #phQuick{min-height:40px}
+body.touch .mk-btn{min-height:40px;padding:9px 14px}
+.mk-top em{font-size:11px!important}
+.ph-lic .card small{font-size:11px!important}
+.ph-app em{background:#e0261c!important}.ph-row .un{background:#157a38!important}
+body.scoped #hotbar,body.scoped #banner,body.scoped #card{opacity:.18;transition:opacity .2s}
+body.scoped #banner,body.scoped #card{opacity:0}
+.ph-home{height:5px;box-shadow:0 0 0 14px transparent}
+.ph-home::after{content:'';position:absolute;inset:-18px -12px} /* the visible bar is 5 px; the tap area is 41 × 144 */
+@media (max-width:640px){.ph-x{top:-10px;left:auto;right:-6px}}
+@media (orientation:landscape) and (max-height:500px){.ph-x{top:6px!important;left:auto!important;right:6px;width:40px;height:40px}}
 /* driving toggles: finger-sized; small print readable */
 #dtog button{height:42px!important;min-width:56px!important;border-radius:21px!important;font-size:12px!important}
 #steer span{font-size:11px!important}
@@ -973,15 +1036,15 @@ body.pad #prompt kbd{min-width:26px;border-radius:13px!important;background:#5fb
   <div id="xhair" hidden></div>
   <div id="opticw" hidden><svg id="optic" viewBox="-50 -50 100 100" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
     <defs>
-      <mask id="mScope"><rect x="-600" y="-600" width="1200" height="1200" fill="#fff"/><circle r="37" fill="#000"/></mask>
+      <mask id="mScope"><rect x="-600" y="-600" width="1200" height="1200" fill="#fff"/><circle r="44" fill="#000"/></mask>
       <mask id="mBinos"><rect x="-600" y="-600" width="1200" height="1200" fill="#fff"/><circle cx="-17" r="29" fill="#000"/><circle cx="17" r="29" fill="#000"/></mask>
-      <radialGradient id="gVig"><stop offset=".72" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".8"/></radialGradient>
+      <radialGradient id="gVig"><stop offset=".84" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".45"/></radialGradient>
     </defs>
     <g class="o-scope">
       <rect x="-600" y="-600" width="1200" height="1200" fill="#050706" mask="url(#mScope)"/>
-      <circle r="37" fill="url(#gVig)"/><circle r="37.4" fill="none" stroke="#000" stroke-width="1.4"/>
-      <g class="r-duplex" stroke="#050505" fill="none"><path d="M-37 0H-10M10 0H37M0 -37V-10M0 10V37" stroke-width="1.7"/><path d="M-10 0H10M0 -10V10" stroke-width=".28"/></g>
-      <g class="r-mil" stroke="#050505" fill="#050505"><path d="M-37 0H-24M24 0H37M0 -37V-24M0 24V37" stroke-width="1.5"/><path d="M-24 0H24M0 -24V24" stroke-width=".22"/>
+      <circle r="44" fill="url(#gVig)"/><circle r="44.4" fill="none" stroke="#000" stroke-width="1.4"/>
+      <g class="r-duplex" stroke="#050505" fill="none"><path d="M-44 0H-11M11 0H44M0 -44V-11M0 11V44" stroke-width="1.7"/><path d="M-11 0H11M0 -11V11" stroke-width=".34"/><circle r=".45" fill="#ff3324" stroke="none"/></g>
+      <g class="r-mil" stroke="#050505" fill="#050505"><path d="M-44 0H-24M24 0H44M0 -44V-24M0 24V44" stroke-width="1.5"/><path d="M-24 0H24M0 -24V24" stroke-width=".22"/>
         <circle cx="-20" r=".6"/><circle cx="-15" r=".6"/><circle cx="-10" r=".6"/><circle cx="-5" r=".6"/><circle cx="5" r=".6"/><circle cx="10" r=".6"/><circle cx="15" r=".6"/><circle cx="20" r=".6"/>
         <circle cy="-20" r=".6"/><circle cy="-15" r=".6"/><circle cy="-10" r=".6"/><circle cy="-5" r=".6"/><circle cy="5" r=".6"/><circle cy="10" r=".6"/><circle cy="15" r=".6"/><circle cy="20" r=".6"/>
         <circle r=".5" fill="#ff3324" stroke="none"/></g>
@@ -1060,6 +1123,7 @@ body.pad #prompt kbd{min-width:26px;border-radius:13px!important;background:#5fb
     <div id="crHead"><label for="crName">Name</label><input id="crName" type="text" maxlength="18" autocomplete="off" spellcheck="false"></div>
     <div id="crTabs"></div>
     <div id="crBody"></div>
+    <div id="crTraits" class="traits" aria-live="polite" hidden></div>
     <div id="crFoot"><button class="btn ghost" id="crRand">Randomize</button><button class="btn hot" id="crDone">Start expedition</button></div>
   </div>
 </div>

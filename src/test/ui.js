@@ -21,7 +21,7 @@ const OUT = '/tmp/claude-0/s/941083480021/scratchpad';
   await pg.click('[data-crtab="hair"]'); await pg.click('[data-k="beard"][data-v="full"]');
   await pg.waitForTimeout(1200);
   await pg.screenshot({ path: OUT + '/u_' + tag + 'creator2.png' });
-  await pg.click('#crDone'); await pg.waitForTimeout(3000);
+  await pg.click('#crDone'); await pg.waitForTimeout(300); if (await pg.$('.kit')) await pg.click('#crDone'); await pg.waitForTimeout(3000);
   await pg.evaluate(() => { if (__bc.MG()) __bc.MG().auto = true; }); // minigames resolve instantly in tests
   await pg.evaluate(() => { const S = __bc.S(); S.time = 10; S.tool = 1; });
   await pg.waitForTimeout(1500);

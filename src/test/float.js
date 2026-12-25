@@ -8,7 +8,7 @@ const path = require('path');
   pg.on('pageerror', e => console.log('PAGEERROR', e.message));
   await pg.goto('http://localhost:8123/index.html');
   await pg.waitForSelector('#tbtnrow:not([hidden])', { timeout: 240000 });
-  await pg.click('#bNew'); await pg.waitForTimeout(1200); await pg.click('#crDone'); await pg.waitForTimeout(2500);
+  await pg.click('#bNew'); await pg.waitForTimeout(1200); await pg.click('#crDone'); await pg.waitForTimeout(300); if (await pg.$('.kit')) await pg.click('#crDone'); await pg.waitForTimeout(2500);
   const out = await pg.evaluate(() => {
     const o = [];
     for (const A of __bc.AREAS) {

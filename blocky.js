@@ -226,7 +226,17 @@ export function buildBlocky(L, J, BONES) {
 
   // --- hair
   const hasHat = L.hat && L.hat !== 'none', hst = L.hair || 'short';
-  const hc = hst === 'buzz' ? mix(skin, hairC, 0.7) : hairC, H = (c, s, o = {}) => head(c, s, Object.assign({ c: hc, r: 0.012 }, o));
+  // under a hat, hair only shows below the hat's lower edge: anything above that line is trimmed away, so no hair
+  // pokes through a crown or a brim (straps, visors and earmuffs leave the top of the head bare)
+  const COVER = { cowboy: yT - 0.04, cap: yT - 0.05, trucker: yT - 0.05, blaze: yT - 0.05, beanie: yT - 0.082, pom: yT - 0.082, trapper: yT - 0.082,
+    bucket: yT - 0.058, boonie: yT - 0.058, sunhat: yT - 0.058, flatcap: yT - 0.045, helmet: yT - 0.06 };
+  const cover = hasHat && COVER[L.hat] != null ? COVER[L.hat] : Infinity;
+  const hc = hst === 'buzz' ? mix(skin, hairC, 0.7) : hairC;
+  const H = (c, s, o = {}) => {
+    const top = c[1] + s[1] / 2, bot = c[1] - s[1] / 2;
+    if (top > cover) { if (bot >= cover - 0.006) return; const h = cover - bot; c = [c[0], bot + h / 2, c[2]]; s = [s[0], h, s[2]]; o = Object.assign({}, o, { r: Math.min(o.r ?? 0.012, h * 0.4) }); }
+    return head(c, s, Object.assign({ c: hc, r: 0.012 }, o));
+  };
   if (hst !== 'bald') {
     const inf = hst === 'buzz' ? 0.005 : 0.015, capH = HH * 0.3;
     if (hst !== 'mohawk' && !(hst === 'afro' && !hasHat)) {
@@ -290,18 +300,18 @@ export function buildBlocky(L, J, BONES) {
     hw([0, yT - 0.012, hz + 0.012], [HWh, 0.07, HDh + 0.02], { r: 0.03, rot: [0.18, 0, 0], seg: 2 });
     hw([0, yT - 0.048, zF + 0.035], [HW * 0.82, 0.014, 0.06], { r: 0.006, rot: [0.25, 0, 0] });
   } else if (hat === 'visor') {
-    hw([0, bandY + 0.005, hz], [HW + 0.024, 0.04, HD + 0.024], { r: 0.015, c: hatC2 });
+    hw([0, bandY + 0.005, hz], [HW + 0.046, 0.04, HD + 0.046], { r: 0.015, c: hatC2 });
     hw([0, bandY - 0.01, zF + 0.065], [HW * 0.82, 0.012, 0.11], { rot: [0.12, 0, 0], r: 0.005 });
   } else if (hat === 'headlamp') {
-    hw([0, hy + 0.065, hz], [HW + 0.03, 0.032, HD + 0.03], { r: 0.012, c: hatC2 });
-    hw([0, hy + 0.065, zF + 0.025], [0.06, 0.04, 0.03], { r: 0.008 });
-    hw([0, hy + 0.065, zF + 0.041], [0.036, 0.024, 0.004], { c: '#fff1b0', pat: 9, r: 0.002 });
+    hw([0, hy + 0.065, hz], [HW + 0.046, 0.032, HD + 0.046], { r: 0.012, c: hatC2 });
+    hw([0, hy + 0.065, zF + 0.033], [0.06, 0.04, 0.03], { r: 0.008 });
+    hw([0, hy + 0.065, zF + 0.049], [0.036, 0.024, 0.004], { c: '#fff1b0', pat: 9, r: 0.002 });
   } else if (hat === 'helmet') {
     hw([0, yT + 0.002, hz], [HWh + 0.012, 0.13, HDh + 0.01], { r: 0.06, seg: 2 });
     for (const s of [-1, 0, 1]) hw([s * 0.055, yT + 0.064, hz - 0.01], [0.022, 0.006, 0.1], { c: dark(hatC, 0.55), r: 0.002 });
     for (const s of [1, -1]) hw([s * (HW / 2 + 0.012), hy - 0.04, hz + 0.02], [0.008, 0.13, 0.016], { c: hatC2, r: 0.002, rot: [0.2, 0, 0] });
   } else if (hat === 'earmuffs') {
-    hw([0, yT + 0.012, hz], [HW + 0.06, 0.018, 0.03], { r: 0.008 });
+    hw([0, yT + (hst === 'afro' ? 0.075 : hst === 'curly' || hst === 'swept' || hst === 'mohawk' ? 0.05 : 0.024), hz], [hst === 'afro' ? HW + 0.16 : HW + 0.06, 0.018, 0.03], { r: 0.008 });
     for (const s of [1, -1]) { hw([s * (HW / 2 + 0.028), hy + 0.05, hz], [0.018, 0.12, 0.028], { r: 0.006 }); M.cyl([s * (HW / 2 + 0.024), hy - 0.012, hz - 0.01], 0.048, 0.048, 0.038, { c: hatC2, bone: 'head', rot: [0, 0, Math.PI / 2], n: 10 }); }
   }
 
@@ -311,7 +321,7 @@ export function buildBlocky(L, J, BONES) {
     const gz = zF + 0.012, gy = ey + 0.002, arms = c => { for (const s of [1, -1]) head([s * (HW / 2 + 0.006), gy + 0.008, hz + 0.04], [0.006, 0.008, HD * 0.62], { c, r: 0.002 }); };
     if (gls === 'shades') { head([0, gy, gz], [HW * 0.86, 0.04, 0.012], { c: '#141a20', r: 0.006 }); arms(gF); }
     else if (gls === 'sport') { head([0, gy + 0.004, gz + 0.004], [HW * 0.92, 0.04, 0.014], { c: '#2f8ad0', r: 0.012 }); head([0, gy + 0.022, gz], [HW * 0.92, 0.008, 0.016], { c: '#e6dccb', r: 0.003 }); arms('#e6dccb'); }
-    else if (gls === 'goggles') { head([0, gy, hz], [HW + 0.022, 0.03, HD + 0.022], { c: '#262626', r: 0.012 }); head([0, gy + 0.004, gz + 0.006], [HW * 0.9, 0.065, 0.026], { c: '#e8902a', r: 0.02 }); }
+    else if (gls === 'goggles') { head([0, gy, hz], [HW + 0.044, 0.03, HD + 0.044], { c: '#262626', r: 0.012 }); head([0, gy + 0.004, gz + 0.006], [HW * 0.9, 0.065, 0.026], { c: '#e8902a', r: 0.02 }); }
     else {
       const gold = gls === 'aviators', fc = gold ? '#c8a85a' : gF;
       for (const s of [1, -1]) {

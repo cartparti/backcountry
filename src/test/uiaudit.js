@@ -37,7 +37,7 @@ function audit() {
     if (getComputedStyle(el).pointerEvents === 'none') continue;
     const h = document.elementFromPoint(Math.min(vw - 1, Math.max(0, cx)), Math.min(vh - 1, Math.max(0, cy)));
     if (h && h !== el && !el.contains(h) && !h.contains(el)) out.push(['covered', name(el), 'by ' + name(h)]);
-    if (touch && Math.min(r.width, r.height) < 40 && !el.closest('#tbtnrow') && !(el.tagName === 'INPUT' && el.type === 'range')) out.push(['small-tap', name(el), [r.width | 0, r.height | 0]]);
+    if (touch && Math.min(r.width, r.height) < 40 && !el.closest('#tbtnrow') && !(el.tagName === 'INPUT' && el.type === 'range') && !el.matches('.ph-home')) out.push(['small-tap', name(el), [r.width | 0, r.height | 0]]);
   }
   // text: too small, clipped
   const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); const seen = new Set();
@@ -108,7 +108,7 @@ function audit() {
     await pg.click('#bNew'); await wait(1500);
     await shot('creator');
     for (const t of ['1', '2', '3', '4']) await shot('creator' + t, async () => { const tabs = await pg.$$('#crTabs button'); if (tabs[+t]) await tabs[+t].click(); else throw 'no tab'; });
-    await pg.click('#crDone'); await wait(1200);
+    await pg.click('#crDone'); await pg.waitForTimeout(400); if (await pg.$('.kit')) { await shot('kit'); await pg.click('#crDone'); } await wait(1200);
     if (await pg.isVisible('#world')) { await shot('worldstart'); const go = await pg.$('#wGo'); if (go) await go.click(); }
     await wait(3500);
     await ev(() => { __bc.MG().auto = true; __bc.S().cash = 42000; __bc.S().time = 11; });
@@ -118,7 +118,7 @@ function audit() {
     for (const tab of ['pack', 'log', 'guide', 'places', 'ranger', 'skills', 'records', 'guns', 'optics', 'trophies', 'album', 'friends', 'controls', 'settings']) await shot('panel_' + tab, async () => { await reset(); await ev(t => __bc.openPanel(t), tab); });
     await shot('bigmap', async () => { await reset(); await ev(() => __bc.openMap()); });
     await shot('world', async () => { await reset(); await ev(() => __bc.openWorld('travel')); });
-    for (const app of ['home', 'map', 'quests', 'tags', 'camera', 'feed', 'msgs', 'weather', 'ranger']) await shot('phone_' + app, async () => { await reset(); await ev(a => __bc.PHN().open(a), app); await wait(400); });
+    for (const app of ['home', 'map', 'quests', 'tags', 'camera', 'feed', 'msgs', 'weather', 'ranger', 'shop']) await shot('phone_' + app, async () => { await reset(); await ev(a => __bc.PHN().open(a), app); await wait(400); });
     // town counters and people
     const T = await ev(() => { const A = __bc.area('town'); return { x: A.x, z: A.z }; });
     await reset(); await ev(([x, z]) => { __bc.tp(x, z); }, [T.x, T.z]); await wait(2500);

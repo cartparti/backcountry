@@ -10,7 +10,7 @@ const OUT = '/tmp/claude-0/s/941083480021/scratchpad/eco';
   await pg.route('https://cdn.jsdelivr.net/npm/three@0.170.0/**', r => r.fulfill({ path: path.join('/home/user/backcountry/test/node_modules/three', r.request().url().split('three@0.170.0/')[1]), contentType: 'application/javascript' }));
   await pg.goto('http://localhost:8123/index.html');
   await pg.waitForSelector('#tbtnrow:not([hidden])', { timeout: 240000 });
-  await pg.click('#bNew'); await pg.waitForTimeout(1200); await pg.click('#crDone'); await pg.waitForTimeout(3000);
+  await pg.click('#bNew'); await pg.waitForTimeout(1200); await pg.click('#crDone'); await pg.waitForTimeout(300); if (await pg.$('.kit')) await pg.click('#crDone'); await pg.waitForTimeout(3000);
   await pg.evaluate(() => { __bc.travel('salt'); }); await pg.waitForTimeout(5000); await pg.evaluate(() => { __bc.tp(-6000, -2500); const S = __bc.S(); S.wx = { type: 'clear', t: 9999 }; __bc.wx.k = 0; }); await pg.waitForTimeout(6000);
   const groups = [["joshua","creosote","cholla","yucca","pricklypear","blackbrush","cliffrose"],["cottonwood","willow","cattail","oak","bristlecone","greasewood","pickleweed"]];
   let gi = 0;

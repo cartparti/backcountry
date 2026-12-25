@@ -12,7 +12,7 @@ const OUT = '/tmp/claude-0/s/941083480021/scratchpad';
   await pg.goto('http://localhost:8123/index.html');
   await pg.waitForSelector('#tbtnrow:not([hidden])', { timeout: 240000 });
   await pg.click('#bNew'); await pg.waitForTimeout(1500); await pg.screenshot({ path: OUT + '/a_creator.png' });
-  await pg.click('#crDone'); await pg.waitForTimeout(1200);
+  await pg.click('#crDone'); await pg.waitForTimeout(300); if (await pg.$('.kit')) await pg.click('#crDone'); await pg.waitForTimeout(1200);
   await pg.evaluate(() => __bc.travel('basin')); await pg.waitForTimeout(6000);
   await pg.addStyleTag({ content: '#banner,#card,#prompt,#toasts{display:none!important}' });
   await pg.evaluate(() => { const S = __bc.S(); __bc.tp(S.p.x + 60, S.p.z + 45); __bc.cam(4.2); __bc.pitch(0.22); S.time = 13; S.wx = { type: 'clear', t: 9999 }; });

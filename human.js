@@ -162,8 +162,13 @@ const BONES = ['hips', 'spine', 'chest', 'neck', 'head', 'clavL', 'uarmL', 'farm
 const PARENT = { hips: null, spine: 'hips', chest: 'spine', neck: 'chest', head: 'neck', clavL: 'chest', uarmL: 'clavL', farmL: 'uarmL', handL: 'farmL', clavR: 'chest', uarmR: 'clavR', farmR: 'uarmR', handR: 'farmR',
   thighL: 'hips', shinL: 'thighL', footL: 'shinL', toesL: 'footL', thighR: 'hips', shinR: 'thighR', footR: 'shinR', toesR: 'footR' };
 // muscle springs for the upper body: [stiffness, damping ratio]; legs stay on their IK targets
-const MUSCLE = { spine: [240, 0.72], chest: [200, 0.7], neck: [320, 0.8], head: [260, 0.75], clavL: [300, 0.8], clavR: [300, 0.8],
-  uarmL: [150, 0.68], uarmR: [150, 0.68], farmL: [190, 0.7], farmR: [190, 0.7], handL: [240, 0.75], handR: [240, 0.75] };
+const MUSCLE = { spine: [150, 0.62], chest: [125, 0.58], neck: [210, 0.7], head: [170, 0.64], clavL: [220, 0.72], clavR: [220, 0.72],
+  uarmL: [85, 0.5], uarmR: [85, 0.5], farmL: [110, 0.52], farmR: [110, 0.52], handL: [150, 0.6], handR: [150, 0.6] };
+// inertia: how much each joint is thrown by the body speeding up or braking (fwd), by sideways acceleration (lat)
+// and by the body starting or stopping a turn (yaw). Torso lags back on a start, arms swing through on a stop,
+// the head counters so the eyes stay level.
+const INERTIA = { spine: [-0.05, -0.05, -0.05], chest: [-0.075, -0.07, -0.08], neck: [0.04, 0.03, 0.05], head: [0.03, 0.02, 0.06],
+  uarmL: [0.22, 0.12, -0.18], uarmR: [0.22, -0.12, -0.18], farmL: [0.16, 0, 0], farmR: [0.16, 0, 0], handL: [0.12, 0, 0], handR: [0.12, 0, 0] };
 // ragdoll particles: every joint, plus the ends of the head, hands and feet, and the eyes (the face's direction)
 const RAG_P = ['hips', 'spine', 'chest', 'neck', 'head', 'headTop', 'eyes', 'clavL', 'uarmL', 'farmL', 'handL', 'handEndL', 'clavR', 'uarmR', 'farmR', 'handR', 'handEndR',
   'thighL', 'shinL', 'footL', 'toesL', 'toesEndL', 'thighR', 'shinR', 'footR', 'toesR', 'toesEndR'];
@@ -1325,12 +1330,12 @@ export class Human {
     this.vel.lerp(nv, Math.min(1, dt * 12));
     this.lastPos.copy(wp);
     let dy = yaw - this.lastYaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); this.lastYaw = yaw;
-    this.turn = lerp(this.turn, dy / Math.max(dt, 1e-3), Math.min(1, dt * 8));
+    const turn0 = this.turn; this.turn = lerp(this.turn, dy / Math.max(dt, 1e-3), Math.min(1, dt * 8)); this.turnAcc = lerp(this.turnAcc || 0, (this.turn - turn0) / Math.max(dt, 1e-3), Math.min(1, dt * 10));
     const sc = this.root.scale.y || 1, speed = st.moving ? Math.min(9, this.vel.length() / sc) : 0;
     const sy = Math.sin(yaw), cy = Math.cos(yaw), fwdAcc = (this.acc.x * sy + this.acc.z * cy) / sc, latAcc = (this.acc.x * cy - this.acc.z * sy) / sc;
     // gait parameters
-    this.move = lerp(this.move, st.moving && speed > 0.15 ? 1 : 0, Math.min(1, dt * 7));
-    const r = this.run = lerp(this.run, smooth((speed - 2.1) / 1.8), Math.min(1, dt * 5));
+    this.move = lerp(this.move, st.moving && speed > 0.15 ? 1 : 0, Math.min(1, dt * (st.moving ? 4.5 : 3.6)));
+    const r = this.run = lerp(this.run, smooth((speed - 2.6) / 2.2), Math.min(1, dt * 3.5));
     const stance = lerp(0.6, 0.36, r);
     let freq = clamp(Math.max(0.85 + speed * 0.16, speed * stance / 0.9), 0.85, 2.9);
     // motion capture: blend walk / jog / run by speed, and stretch cadence and stride
@@ -1339,13 +1344,13 @@ export class Human {
     let kz = 1;
     if (MC) {
       const P = this.mp || (this.mp = newPose()), PI = this.mpi || (this.mpi = newPose());
-      const a = clamp((speed - 1.8) / 2.0, 0, 1), b2 = clamp((speed - 3.8) / 3.0, 0, 1);
+      const a = clamp((speed - 2.6) / 1.4, 0, 1), b2 = clamp((speed - 4.0) / 1.4, 0, 1);
       const W = this.mw || (this.mw = { walk: 1, jog: 0, run: 0 });
       const tw = { walk: 1 - a, jog: a * (1 - b2), run: a * b2 };
-      for (const k in W) W[k] = lerp(W[k], tw[k], Math.min(1, dt * 6));
+      for (const k in W) W[k] = lerp(W[k], tw[k], Math.min(1, dt * 3.2));
       let F = 0, L = 0, ws = 0; for (const k in W) { F += W[k] / MC[k].period; L += W[k] * MC[k].stride * legL; ws += W[k]; }
       F /= ws; L /= ws;
-      if (st.moving && speed > 0.15) { const ratio = Math.max(0.35, speed / (L * F)); freq = F * Math.pow(ratio, 0.62); kz = speed / freq / L; } else freq = F;
+      if (st.moving && speed > 0.15) { const ratio = Math.max(0.35, speed / (L * F)); freq = F * Math.pow(ratio, 0.5); kz = speed / freq / L; } else freq = F;
       clearPose(P); for (const k in W) addClip(P, MC[k], this.phase, W[k] / ws);
       this.idleU = ((this.idleU || Math.random()) + dt / MC.idle.period) % 1;
       clearPose(PI); addClip(PI, MC.idle, this.idleU, 1);
@@ -1509,6 +1514,10 @@ export class Human {
       const sn = Math.sqrt(_qe.x * _qe.x + _qe.y * _qe.y + _qe.z * _qe.z), ang = 2 * Math.atan2(sn, _qe.w), k = sn > 1e-6 ? ang / sn : 2;
       const st2 = K[0] * (this.limp ? 0.25 : 1), c = 2 * K[1] * Math.sqrt(st2);
       w.x += (_qe.x * k * st2 - w.x * c) * dt; w.y += (_qe.y * k * st2 - w.y * c) * dt; w.z += (_qe.z * k * st2 - w.z * c) * dt;
+      const In = INERTIA[n]; if (In && !st.creator && !st.seat && !st.climb && !aim) { // body physics: the joints get thrown by the body's own acceleration
+        const fa = clamp(fwdAcc, -9, 9), la = clamp(latAcc, -9, 9), ya = clamp(this.turnAcc || 0, -14, 14);
+        w.x += fa * In[0] * dt * 9; w.z -= la * In[1] * dt * 9; w.y += ya * In[2] * dt * 3;
+      }
       const wl = w.length(); if (wl > 1e-6) bn.quaternion.premultiply(_qq.setFromAxisAngle(_v.copy(w).divideScalar(wl), wl * dt));
       if (ang > 1.2) bn.quaternion.slerp(bn.userData.tq, 0.5);   // never let a joint lag absurdly
     }

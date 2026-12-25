@@ -11,7 +11,7 @@ const OUT = '/tmp/claude-0/s/941083480021/scratchpad';
   await pg.route('https://cdn.jsdelivr.net/npm/three@0.170.0/**', r => r.fulfill({ path: path.join('/home/user/backcountry/test/node_modules/three', r.request().url().split('three@0.170.0/')[1]), contentType: 'application/javascript' }));
   await pg.goto('http://localhost:8123/index.html');
   await pg.waitForSelector('#tbtnrow:not([hidden])', { timeout: 240000 });
-  await pg.click('#bNew'); await pg.waitForTimeout(1200); await pg.click('#crDone'); await pg.waitForTimeout(1500);
+  await pg.click('#bNew'); await pg.waitForTimeout(1200); await pg.click('#crDone'); await pg.waitForTimeout(300); if (await pg.$('.kit')) await pg.click('#crDone'); await pg.waitForTimeout(1500);
   if (await pg.isVisible('#wGo')) await pg.click('#wGo'); await pg.waitForTimeout(4000);
   const ids = (process.argv[2] || 'ridgeback,trailrunner,juniper,quattro,cruiser80,defender,cruiser70,gwagen,basin').split(',');
   for (const id of ids) {

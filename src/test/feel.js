@@ -14,7 +14,7 @@ const OUT = '/tmp/claude-0/s/941083480021/scratchpad/polish', tag = process.argv
     await pg.waitForSelector('#tbtnrow:not([hidden])', { timeout: 240000 });
     await pg.screenshot({ path: `${OUT}/${tag}_${dev}_title.png` });
     await pg.click('#bNew'); await pg.waitForTimeout(1500); await pg.screenshot({ path: `${OUT}/${tag}_${dev}_creator.png` });
-    await pg.click('#crDone'); await pg.waitForTimeout(3000);
+    await pg.click('#crDone'); await pg.waitForTimeout(300); if (await pg.$('.kit')) await pg.click('#crDone'); await pg.waitForTimeout(3000);
     await pg.evaluate(() => { document.querySelectorAll('#toasts > *').forEach(e => e.remove()); });
     // pause panel: mid-entrance, settled, mid-exit
     await pg.evaluate(() => { const e = new KeyboardEvent('keydown', { code: 'Escape', key: 'Escape' }); }); 

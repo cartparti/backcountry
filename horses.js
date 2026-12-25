@@ -236,7 +236,7 @@ export class Horses {
     E.toast(`You whistle. Hoofbeats: ${this.H.name} is coming${this.St.mule ? `, with ${this.St.mule.name} on the lead` : ''}.`);
   }
   // how much meat you can carry, and what it costs you on foot
-  cap() { return (this.riding ? 2 : 1) + (this.mule ? 4 : 0); }
+  cap() { return (this.riding ? 2 : 1) + (this.mule ? 4 : 0) + (this.E.GEAR ? this.E.GEAR().carry : 0); } // a frame pack hauls more
   footK() { const S = this.E.S(), q = S.inv.quarters || 0, over = q - this.cap(); return over > 0 ? clamp(1 - over * 0.22, 0.35, 1) : 1; }
   // a big animal down: the meat comes off in quarters to be packed out
   onHarvest(a) {
