@@ -1,0 +1,68 @@
+const { chromium, devices } = require('playwright'); const path = require('path');
+(async () => {
+  const out = process.argv[2] || '.', mobile = process.argv[3] === 'm';
+  const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+  const pg = await b.newPage(mobile ? { ...devices['iPhone 13'], deviceScaleFactor: 1 } : { viewport: { width: 1280, height: 760 } });
+  const errs = []; pg.on('pageerror', e => errs.push('PAGEERROR ' + e.message + ' ' + (e.stack || '').split('\n').slice(1, 3).join(' | ')));
+  await pg.route('https://cdn.jsdelivr.net/npm/three@0.170.0/**', r => r.fulfill({ path: path.join(__dirname, 'node_modules/three', r.request().url().split('three@0.170.0/')[1]), contentType: 'application/javascript' }));
+  await pg.route('https://fonts.googleapis.com/**', r => r.fulfill({ body: '', contentType: 'text/css' }));
+  await pg.goto('http://localhost:8123/index.html'); await pg.waitForSelector('#tbtnrow:not([hidden])', { timeout: 120000 });
+  await pg.click('#bNew'); await pg.waitForTimeout(1500); await pg.click('#crDone'); await pg.waitForTimeout(1500);
+  await pg.evaluate(() => __bc.travel('basin')); await pg.waitForTimeout(4500);
+  await pg.evaluate(() => { if (__bc.MG()) __bc.MG().auto = true; });
+  const pre = mobile ? 'pm_' : 'p_', shot = async n => { await pg.waitForTimeout(500); await pg.screenshot({ path: `${out}/${pre}${n}.png` }); };
+  const ev = f => pg.evaluate(f);
+  // a job and a couple of photos to post
+  await ev(() => { const S = __bc.S(), A = __bc.AREAS.find(a => a.id === 'hq'); S.p.x = A.door.x; S.p.z = A.door.z; S.cash = 3000; });
+  await pg.waitForTimeout(800);
+  await ev(() => { const C = __bc.CAR(); const j = C.boardFor('basin'); C.accept(j[0]); C.accept(j[1]); });
+  await ev(() => { const S = __bc.S(), FA = __bc.FA(); const a = FA.spawnAt('cougar', S.p.x + Math.sin(S.p.face) * 6, S.p.z + Math.cos(S.p.face) * 6); a.state = 'idle'; });
+  await pg.waitForTimeout(500);
+  await ev(() => __bc.PH().shoot()); await pg.waitForTimeout(800);
+  await ev(() => { __bc.S().p.x += 40; });
+  await pg.waitForTimeout(1500);
+  await ev(() => __bc.PH().shoot()); await pg.waitForTimeout(800);
+  console.log('signal', await ev(() => __bc.phoneSignal()), 'msgs', await ev(() => __bc.S().phone.msgs.length));
+  // open the phone
+  if (mobile) await pg.tap('#phoneBtn'); else await pg.keyboard.press('KeyN');
+  await shot('home');
+  const go = async app => { await pg.click(`#phone .ph-app[data-go="${app}"]`); await pg.waitForTimeout(500); };
+  const home = async () => { await pg.click('#phone .ph-home'); await pg.waitForTimeout(300); };
+  await go('map'); await shot('map');
+  await pg.click('#phone [data-mz="in"]'); await pg.click('#phMap', { position: { x: 120, y: 120 } }); await pg.waitForTimeout(300);
+  console.log('waypoint', await ev(() => JSON.stringify(__bc.S().phone.wp)));
+  await shot('map2'); await home();
+  await go('quests'); await shot('quests'); await pg.click('#phone [data-sub="board"]'); await pg.waitForTimeout(300); await shot('board'); await home();
+  await go('tags'); await shot('tags'); await pg.click('#phone [data-sub="shop"]'); await pg.waitForTimeout(300);
+  await pg.click('#phone [data-perm="upland"]'); await pg.waitForTimeout(200); console.log('permits', await ev(() => JSON.stringify(__bc.CAR().C.permits)), 'cash', await ev(() => __bc.S().cash));
+  await shot('tags_shop'); await home();
+  await go('camera'); await pg.waitForTimeout(800); await shot('camera'); await home();
+  await go('feed'); await shot('feed');
+  await pg.click('#phone .ph-iconbtn[data-sub="compose"]'); await pg.waitForTimeout(800);
+  await pg.click('#phone .ph-roll [data-pid]'); await pg.waitForTimeout(800);
+  await pg.click('#phone [data-ht="#wildlife"]'); await shot('compose');
+  console.log('pred', await ev(() => document.querySelector('#phPred').textContent));
+  await pg.click('#phPost'); await pg.waitForTimeout(400);
+  // let the game run some hours: close the phone and fast-forward
+  await home(); await home();
+  await ev(() => { __bc.S().time += 6; }); await pg.waitForTimeout(6000);
+  await ev(() => { const P = __bc.S().phone; P.followers = 450; }); await pg.waitForTimeout(1500);
+  await ev(() => { __bc.S().time += 14; if (__bc.S().time > 24) { __bc.S().time -= 24; __bc.S().day++; } }); await pg.waitForTimeout(6000);
+  console.log('post', await ev(() => { const p = __bc.S().phone.posts[0]; return p && { likes: p.likes, target: p.target, paid: p.paid, comments: p.comments.length, followers: __bc.S().phone.followers, queued: p.queued }; }));
+  if (mobile) await pg.tap('#phoneBtn'); else await pg.keyboard.press('KeyN');
+  await pg.waitForTimeout(400); await shot('home2');
+  await go('feed'); await shot('feed2');
+  await pg.click('#phone .ph-thumb'); await pg.waitForTimeout(500); await shot('post'); await home();
+  await go('feed'); await pg.click('#phone [data-sub="explore"]'); await pg.waitForTimeout(300); await shot('explore'); await home();
+  await go('msgs'); await shot('msgs');
+  const sp = await ev(() => { const r = document.querySelector('#phone .ph-row.msg'); return !!r; });
+  if (sp) { await pg.click('#phone .ph-row.msg'); await pg.waitForTimeout(300); await shot('thread'); const acc = await pg.$('#phone [data-acc]'); if (acc) { await acc.click(); console.log('sponsor accepted', await ev(() => __bc.S().cash)); } await pg.click('#phone .ph-back'); }
+  await home();
+  await go('weather'); await shot('weather'); await home();
+  await go('ranger'); await shot('ranger'); await home();
+  await ev(() => { __bc.S().phone.bat = 0; }); await go('map'); await shot('dead');
+  await pg.keyboard.press('Escape'); await pg.waitForTimeout(400);
+  console.log('closed', await ev(() => !__bc.PHN().on));
+  console.log('errors', errs.length ? errs.slice(0, 8) : 'none');
+  await b.close();
+})();

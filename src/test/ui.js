@@ -1,0 +1,35 @@
+const { chromium } = require('playwright');
+const path = require('path');
+const OUT = '/tmp/claude-0/s/941083480021/scratchpad';
+(async () => {
+  const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+  const vp = JSON.parse(process.argv[2] || '{"width":1280,"height":800}');
+  const pg = await b.newPage({ viewport: vp, hasTouch: !!vp.touch, isMobile: !!vp.touch });
+  const errs = [];
+  pg.on('console', m => { if (m.type() === 'error') errs.push(m.text()); });
+  pg.on('pageerror', e => errs.push('PAGEERROR ' + e.message));
+  await pg.route('https://cdn.jsdelivr.net/npm/three@0.170.0/**', r => r.fulfill({ path: path.join('/home/user/backcountry/test/node_modules/three', r.request().url().split('three@0.170.0/')[1]), contentType: 'application/javascript' }));
+  await pg.goto('http://localhost:8123/index.html');
+  await pg.waitForSelector('#tbtnrow:not([hidden])', { timeout: 120000 });
+  await pg.waitForTimeout(2500);
+  const tag = vp.touch ? 'm_' : '';
+  await pg.screenshot({ path: OUT + '/u_' + tag + 'title.png' });
+  await pg.click('#bNew'); await pg.waitForTimeout(2500);
+  await pg.screenshot({ path: OUT + '/u_' + tag + 'creator.png' });
+  await pg.click('[data-crtab="clothes"]'); await pg.click('[data-k="top"][data-v="puffer"]'); await pg.click('[data-k="topC"][data-v="#ff7a1a"]');
+  await pg.click('[data-crtab="gear"]'); await pg.click('[data-k="hat"][data-v="beanie"]');
+  await pg.click('[data-crtab="hair"]'); await pg.click('[data-k="beard"][data-v="full"]');
+  await pg.waitForTimeout(1200);
+  await pg.screenshot({ path: OUT + '/u_' + tag + 'creator2.png' });
+  await pg.click('#crDone'); await pg.waitForTimeout(3000);
+  await pg.evaluate(() => { if (__bc.MG()) __bc.MG().auto = true; }); // minigames resolve instantly in tests
+  await pg.evaluate(() => { const S = __bc.S(); S.time = 10; S.tool = 1; });
+  await pg.waitForTimeout(1500);
+  await pg.screenshot({ path: OUT + '/u_' + tag + 'game.png' });
+  await pg.keyboard.press('Escape'); await pg.waitForTimeout(800);
+  await pg.evaluate(() => { if (document.getElementById('panel').hidden) document.querySelector('[data-t=journal]')?.dispatchEvent(new Event('touchstart')); });
+  await pg.waitForTimeout(800);
+  await pg.screenshot({ path: OUT + '/u_' + tag + 'pause.png' });
+  console.log(errs.slice(0, 10).join('\n') || 'no errors');
+  await b.close();
+})();

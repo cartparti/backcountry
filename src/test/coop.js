@@ -1,0 +1,30 @@
+const { chromium } = require('playwright'); const path = require('path');
+(async () => {
+  const out = process.argv[2] || '.';
+  const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+  const ctx = await b.newContext({ viewport: { width: 900, height: 600 } });
+  await ctx.addInitScript(() => { window.__roomMock = 'bc-test'; });
+  const errs = [];
+  const open = async () => {
+    const pg = await ctx.newPage(); pg.on('pageerror', e => errs.push('PAGEERROR ' + e.message));
+    await pg.route('https://cdn.jsdelivr.net/npm/three@0.170.0/**', r => r.fulfill({ path: path.join(__dirname, 'node_modules/three', r.request().url().split('three@0.170.0/')[1]), contentType: 'application/javascript' }));
+    await pg.route('https://fonts.googleapis.com/**', r => r.fulfill({ body: '', contentType: 'text/css' }));
+    await pg.goto('http://localhost:8123/index.html'); await pg.waitForSelector('#tbtnrow:not([hidden])', { timeout: 120000 });
+    await pg.click('#bNew'); await pg.waitForTimeout(1200); await pg.click('#crDone'); await pg.waitForTimeout(1200); await pg.evaluate(() => __bc.travel('basin')); await pg.waitForTimeout(4000);
+    return pg;
+  };
+  const A = await open(); await A.evaluate(() => { __bc.S().look.name = 'Alice'; return __bc.CO().join('TEST1'); }); await A.waitForTimeout(800);
+  const B = await open(); await B.evaluate(() => { __bc.S().look.name = 'Bob'; __bc.S().time = 3; return __bc.CO().join('TEST1'); });
+  await B.evaluate(() => { const S = __bc.S(); S.p.x += 6; S.p.y = __bc.groundAt(S.p.x, S.p.z); });
+  await B.bringToFront(); await B.waitForTimeout(2500); await A.bringToFront(); await A.waitForTimeout(2500);
+  const info = pg => pg.evaluate(() => { const C = __bc.CO(); return { host: C.claimed, peers: [...C.peers.values()].map(q => q.name + '@' + (q.s && Math.round(Math.hypot(q.s.x - __bc.S().p.x, q.s.z - __bc.S().p.z)))), time: +__bc.S().time.toFixed(2), herd: __bc.animals.filter(a => a.mirror).length, own: __bc.animals.filter(a => !a.mirror).length }; });
+  console.log('A', await info(A)); console.log('B', await info(B));
+  await B.evaluate(() => { __bc.CO().send('say', { m: 0 }); __bc.CO().send('ping', { x: __bc.S().p.x + 30, z: __bc.S().p.z, t: 'Over here' }); });
+  await B.bringToFront(); await B.waitForTimeout(1500); console.log('B after', await info(B)); await A.bringToFront(); await A.waitForTimeout(1500);
+  console.log('A pings', await A.evaluate(() => __bc.PINGS.map(p => p.label)));
+  await A.evaluate(() => { const S = __bc.S(); S.camYaw = 2.3; });
+  await A.waitForTimeout(800); await A.screenshot({ path: out + '/c_alice.png' });
+  await A.keyboard.press('Tab'); await A.waitForTimeout(300); await A.click('#ptabs [data-tab="friends"]'); await A.waitForTimeout(400); await A.screenshot({ path: out + '/c_friends.png' });
+  console.log('errors', errs.length ? errs.slice(0, 8) : 'none');
+  await b.close();
+})();
