@@ -115,10 +115,15 @@ function audit() {
     await shot('hud');
     await shot('hud_busy', async () => { await ev(() => { const B = __bc; B.toast('Bull elk bugling to the north-east, 400 m'); B.toast('+$1,250 · Fishing Derby, 1st place'); B.toast('Weather: thunderstorms building this afternoon'); B.showBanner({ name: 'Juniper Basin', blurb: 'Sagebrush flats and cottonwood creeks under the Wasatch.' }); B.showCard('Skill up', 'Tracking 4: blood trails glow longer.', 'star'); B.setTool(1); }); });
     await wait(4000);
+    await shot('hunt', async () => { await ev(() => { const B = __bc; B.HUNTFX.spook = { herd: -1, at: performance.now() + 1e6, why: 'heard you running', kind: 'elk' }; B.showCard('Double-lung shot', 'Bull elk · 312 m · Clean, ethical kill.', 'hide', B.HUNTFX.shotSVG(0.4, 1.15, 'lungs')); B.setTool(1); }); await wait(1200); });
+    await ev(() => { __bc.HUNTFX.spook = null; });
     for (const tab of ['pack', 'log', 'guide', 'places', 'ranger', 'skills', 'records', 'guns', 'optics', 'trophies', 'album', 'friends', 'controls', 'settings']) await shot('panel_' + tab, async () => { await reset(); await ev(t => __bc.openPanel(t), tab); });
     await shot('bigmap', async () => { await reset(); await ev(() => __bc.openMap()); });
     await shot('world', async () => { await reset(); await ev(() => __bc.openWorld('travel')); });
     for (const app of ['home', 'map', 'quests', 'tags', 'camera', 'feed', 'msgs', 'weather', 'ranger', 'shop']) await shot('phone_' + app, async () => { await reset(); await ev(a => __bc.PHN().open(a), app); await wait(400); });
+    for (const sub of ['today', 'badges', 'explore', 'journal', 'kit']) await shot('phone_log_' + sub, async () => { await reset(); await ev(t => { __bc.PHN().open('log'); __bc.PHN().go('log', t); }, sub); await wait(400); });
+    await shot('bigtext', async () => { await reset(); await ev(() => { const B = __bc; document.body.classList.add('bigtext'); B.toast('Bull elk bugling to the north-east, 400 m'); B.toast('Daily challenge done: Land 2 fish · +$120'); B.S().guide = { i: 3, b: null, on: true }; }); await wait(900); });
+    await ev(() => { document.body.classList.remove('bigtext'); __bc.S().guide.on = false; });
     // town counters and people
     const T = await ev(() => { const A = __bc.area('town'); return { x: A.x, z: A.z }; });
     await reset(); await ev(([x, z]) => { __bc.tp(x, z); }, [T.x, T.z]); await wait(2500);

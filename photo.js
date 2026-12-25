@@ -26,6 +26,9 @@ export const CHALLENGES = [
   { id: 'snow', name: 'Winter coat', desc: 'Any big-game animal in falling snow.', test: (s, m) => m.snow && s.some(x => x.big), reward: 180 },
   { id: 'fish', name: 'Grip and grin', desc: 'A photo taken within a minute of landing a fish.', test: (s, m) => m.fish, reward: 100 },
   { id: 'selfie', name: 'Self-portrait', desc: 'You, your dog and a sunset.', test: (s, m) => m.me && m.dog && m.golden, reward: 150 },
+  { id: 'rainbow', name: 'End of the rainbow', desc: 'A rainbow after a storm.', test: (s, m) => m.rainbow, reward: 250 },
+  { id: 'meteor', name: 'Shooting star', desc: 'Catch a meteor streaking across the night sky.', test: (s, m) => m.meteor, reward: 300 },
+  { id: 'milky', name: 'Milky Way', desc: 'The galaxy over a dark, clear night.', test: (s, m) => m.milky, reward: 150 },
   { id: 'tcam', name: 'Caught on camera', desc: 'A predator on one of your trail cameras.', test: (s, m) => m.tcam && s.some(x => ['grizzly', 'wolf', 'cougar', 'bear', 'bobcat', 'coyote'].includes(x.id)), reward: 220 },
 ];
 

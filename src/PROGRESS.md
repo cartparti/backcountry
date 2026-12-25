@@ -500,3 +500,32 @@ The user asked for a way out of the phone on mobile, hats with no hair through t
   - Your gear: Wear / Take off. Bought items override the base item's stats while that look is worn (`S.gear[slot]`, `S.closet`, `S.orders`).
   - Test: test/market.js `<out> [pc|mobile|port]`.
 - **Audit fixes:** on touch screens every phone control is now at least 40 px (back, seg tabs, chips, zoom, camera buttons, store buttons), small print is at least 11 px, and badge contrast is fixed. uiaudit.js now also covers the starter kit and the store (`kit`, `phone_shop`), and skips `.ph-home`, whose 5 px bar has a 41 px `::after` tap area.
+
+## Increment 21: guided first season, battery saving, hunting feel, soundscape, save transfer + 18 new features
+The user asked for the five suggested improvements, then for 15–20 more features chosen on my own judgement, with everything tested.
+- **First season guide (guide.js):** 13 pinned steps from "walk to your truck" through tags, driving, glassing, a hunt, selling, fishing, camp, fire, sleep, the store and the board, each paying $25–200, plus $500 at the end. The step sits under the stats (#obj); tapping it opens Quests. It can be skipped from the quest card or Settings. Old saves (past day 1, or with km or shots logged) skip it. The guide also advances while the phone is open. Test: test/guide.js.
+- **Performance and battery:** a frame cap per screen (menus 30, battery saver 30/15), resolution scale 0.62–1 driven by frame time (`PERF`), shadows every other frame and lower post quality in battery saver, and audio suspended when the app is hidden. Settings: Battery saver, Resolution.
+- **Hunting feel (huntfx.js):** awareness pill (senses / staring: freeze / bolted, with the reason), "!" over alert animals, hit markers, a slow-motion bullet replay on kills (Settings: Shot replay), and a shot card with a hit diagram. Missed shots kick up dust where they land. You hear a herd snort and bolt; a hit's "whop" comes back after the flight time. Test: test/huntfeel.js.
+- **Soundscape:** shot echoes off real terrain (16 bearings, the first rise is a reflector, delayed 2d/343 s and panned), an ambience bus that muffles the outdoors in the cab, tent and cabin with rain drumming on the roof, leaves hissing under trees, high-country wind roar, regional voices (ravens, canyon wrens, pikas, creaking pines, woodpeckers, lapping water, rockfall in canyons), thunder with a distance delay (close strikes crack, far ones rumble), and reverb that grows in canyons. Test: test/audio2.js.
+- **Save transfer (transfer.js):** Settings → Move your save: export as a file or a "BC1." code (gzip + base64url, about 2.6 KB) and import either one. Import asks first if a save exists. Test: test/xfer.js.
+- **extras.js: 18 more features**, hooked into game.js through a small engine object (`XT`):
+  1. **Logbook app** (phone dock, teal book) with tabs Today / Badges / Explore / Journal / Kit.
+  2. **Daily challenges:** three a day from a 12-item pool (seeded by day, season-aware), $60–200 each, plus a $150 sweep bonus.
+  3. **Badges:** 32 achievements with cash rewards and a card.
+  4. **Journal:** an automatic diary (days, kills, fish, places, badges, firsts, rainbows, tows).
+  5. **Exploration %:** 80 m cells inside each region's circle; payouts at 25/50/75/100% ($250–3,000).
+  6. **Rockhounding:** 70 glinting finds per region (agate, jasper, geodes, trilobites, petrified wood, obsidian, topaz, quartz, by region). They come back after 8 days. Collection record in Explore; sell at the trading counter.
+  7. **Shed antlers:** Feb–May in the elk and deer country, sold at the counter ($55).
+  8. **Shooting range** at the Juniper Basin ranger station: a bench, a sign and swinging steel plates at 50/100/200/300 m (bearing picked for line of sight). The ding comes back after the bullet and sound travel. Marksmanship XP (60 a day) and a prize for the first hit on each plate.
+  9. **Ground blind** ($140): set it up from Kit; inside it, animals' sight range ×0.3.
+  10. **Scent killer** ($30 ×3): halves scent range for 4 game hours.
+  11. **Hunting pressure:** shots raise pressure in a 250 m cell (decays a point a day), so game there is jumpier (up to +60% notice range).
+  12. **Roadside assistance:** a tow to the region's nearest outpost (about $120 + $0.18/m) or 30 L fuel delivery ($90); needs signal.
+  13. **Catch and release:** for 15 s after landing a fish, Act releases it (angling XP, badges).
+  14. **Truck radio:** B / D-pad → / Radio button cycles Juniper Country (procedural boom-chick, strum and melody), High Desert Public Radio (ambient pads) and the NOAA weather band (spoken forecasts as messages), through a small dashboard-speaker filter.
+  15. **Harmonica** at a lit fire: three original tunes; a dog howls along, coyotes answer at night, and you get a little warmth.
+  16. **Shooting stars and meteor showers** (Aug and Dec nights) and the **Milky Way** on clear, dark nights (weaker in moonlight).
+  17. **Rainbows** after rain when the sun is low, 42° around the anti-solar point, cut at the horizon.
+  18. **Large text** setting (Settings → Text size) for messages, prompts, the guide and panels.
+  - Photo challenges added: End of the rainbow, Shooting star, Milky Way (`photoMeta` gets `rainbow`, `meteor`, `milky`).
+  - Test: test/extras.js runs every feature on PC and phone with screenshots. uiaudit.js now covers the Logbook tabs and large text.

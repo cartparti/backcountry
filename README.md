@@ -7,7 +7,7 @@ Hunt, fish, camp and overland across a fictional, Utah-inspired backcountry: red
 - **On iPhone:** open https://cartparti.github.io/backcountry/ in Safari, tap Share, then *Add to Home Screen*. It runs full screen and works offline after the first launch. New versions are picked up on their own: close and reopen it once or twice after an update.
 - **On PC or Steam Deck:** open the same link in a browser. Keyboard and mouse, gamepad and touch all work.
 
-Saves are kept on each device, so the Home Screen app and the claude.ai page keep separate saves. Online parties (the Friends tab) only work on the claude.ai page.
+Saves are kept on each device, so the Home Screen app and the claude.ai page keep separate saves. To carry a save across, open Settings → *Move your save* on one device, export it as a file or a code, and import it on the other. Online parties (the Friends tab) only work on the claude.ai page.
 
 ## Files
 

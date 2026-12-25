@@ -15,7 +15,7 @@ const OUT = '/tmp/claude-0/s/941083480021/scratchpad';
   await pg.evaluate(() => { __bc.audioInit(); const S = __bc.S(); S.time = 13; for (const k of ['shot', 'bugle', 'owl', 'coyote', 'chirp', 'reload']) __bc.sfx[k](); __bc.sfx.step('snow'); __bc.sfx.step('mud'); });
   // wait for herds to spawn
   let info;
-  for (let i = 0; i < 20; i++) {
+  for (let i = 0; i < 75; i++) {
     await pg.waitForTimeout(1000);
     info = await pg.evaluate(() => __bc.animals.filter(a => a.state !== 'dead').length);
     if (info) break;

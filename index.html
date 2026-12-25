@@ -985,6 +985,50 @@ body.touch .mk-btn{min-height:40px;padding:9px 14px}
 .mk-top em{font-size:11px!important}
 .ph-lic .card small{font-size:11px!important}
 .ph-app em{background:#e0261c!important}.ph-row .un{background:#157a38!important}
+#panel .xfer{display:flex;flex-wrap:wrap;gap:8px}#panel .xfer .btn{flex:1 1 180px}
+#sXfer textarea{width:100%;box-sizing:border-box;min-height:88px;margin:4px 0 8px;padding:10px;border-radius:10px;border:1px solid rgba(255,255,255,.18);background:rgba(0,0,0,.35);color:#f3ead4;font:12px/1.35 ui-monospace,Menlo,monospace;word-break:break-all;resize:vertical}
+#sXferMsg:empty{display:none}#sXferMsg.bad{color:#ffb19c}
+.ph-quest.guide{border-left-color:#ffd34d;background:rgba(255,211,77,.08)}.ph-quest .gt{display:block;font-size:15px;margin:6px 0 2px}
+/* ---- First Season guide: the pinned objective at the top of the message column */
+#obj{pointer-events:auto;cursor:pointer;border-left-color:#ffd34d!important;background:linear-gradient(90deg,rgba(30,24,6,.82),rgba(30,24,6,.15))!important;display:grid;gap:2px}
+#obj[hidden]{display:none!important}
+#obj small{font:700 11px/1.2 var(--body,system-ui);letter-spacing:1.6px;text-transform:uppercase;color:#ffd34d}
+#obj b{font-weight:700;font-size:14.5px;color:#fff6dd}#obj span{font-size:12.5px;opacity:.85;line-height:1.3}
+body.touch #obj span{font-size:11.5px}
+body.touch #obj{pointer-events:none;cursor:default}
+body.phoneon #obj,body.menuon #obj{visibility:hidden}body.touch #obj b{font-size:13px}
+/* ---- hunting feel: awareness pill, hit marker, shot-placement card, bullet-cam replay */
+#aware{position:fixed;left:50%;top:calc(56px + var(--st));transform:translateX(-50%);z-index:6;display:flex;align-items:center;gap:9px;max-width:min(62vw,420px);padding:7px 14px 7px 10px;border-radius:99px;background:rgba(12,16,13,.78);border:1px solid rgba(255,255,255,.12);color:#f3ead4;font:700 13px/1.15 var(--ui,system-ui);pointer-events:none;box-shadow:0 6px 20px rgba(0,0,0,.35);animation:awIn .25s ease-out}
+#aware span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#aware i{flex:none;width:18px;height:18px;border-radius:50%;background:#ffc24a;-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z'/%3E%3Ccircle cx='12' cy='12' r='3.4' fill='%23fff'/%3E%3C/svg%3E") center/contain no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z'/%3E%3C/svg%3E") center/contain no-repeat}
+#aware b{flex:none;width:54px;height:5px;border-radius:9px;background:rgba(255,255,255,.14);overflow:hidden}#aware em{display:block;height:100%;width:0;background:#ffc24a;border-radius:9px;transition:width .2s}
+#aware.sense i,#aware.sense em{background:#cfe3d6}#aware.sense{color:#d9e6dc}
+#aware.alert{border-color:rgba(255,194,74,.55)}#aware.alert span{color:#ffd77e}
+#aware.spook{border-color:rgba(255,90,70,.6);background:rgba(40,10,8,.82)}#aware.spook i,#aware.spook em{background:#ff6a52}#aware.spook span{color:#ffc4b8}
+@keyframes awIn{from{opacity:0;transform:translate(-50%,-6px)}}
+#aware .sh{display:none}
+/* touch: short words, in the gap between the phone button and the minimap; portrait: under the round buttons, right column */
+body.touch #aware .full{display:none}body.touch #aware .sh{display:block}
+body.touch #aware{top:calc(14px + var(--st));left:calc(292px + var(--sl));transform:none;font-size:12px;max-width:calc(100vw - 440px - var(--sl) - var(--sr));animation:none}
+body.touch #aware b{width:40px}
+@media (orientation:portrait){body.touch #aware{top:calc(176px + var(--st));left:auto;right:calc(10px + var(--sr));max-width:calc(100vw - 170px - var(--sr))}body.touch #aware b{width:28px}}
+#hitmk{position:fixed;z-index:7;width:30px;height:30px;margin:-15px 0 0 -15px;pointer-events:none}
+#hitmk:before,#hitmk:after{content:'';position:absolute;left:50%;top:50%;width:30px;height:3px;margin:-1.5px 0 0 -15px;border-radius:2px;background:#fff;box-shadow:0 0 6px rgba(0,0,0,.6);transform:rotate(45deg)}
+#hitmk:after{transform:rotate(-45deg)}
+#hitmk.kill:before,#hitmk.kill:after{background:#ff3b30}#hitmk.small{transform:scale(.7)}
+#hitmk.on{animation:hm .9s ease-out forwards}@keyframes hm{0%{opacity:0;transform:scale(1.8)}12%{opacity:1;transform:scale(1)}70%{opacity:1}100%{opacity:0;transform:scale(.9)}}
+#card.shot{top:calc(46% - 80px)!important;background:rgba(10,14,12,.78)!important;border:1px solid rgba(255,255,255,.1)!important;border-radius:18px;padding:12px 22px 14px!important;box-shadow:0 10px 30px rgba(0,0,0,.45)!important}#card.shot p{font-size:16px!important;letter-spacing:1px;max-width:min(80vw,560px);margin-left:auto;margin-right:auto}
+#card .shotsvg{display:block;width:180px;height:108px;margin:0 auto 6px;filter:drop-shadow(0 3px 10px rgba(0,0,0,.6))}
+body.touch #card.shot{top:calc(50% - 108px)!important;display:grid!important;grid-template-columns:auto 1fr;grid-template-rows:auto auto;align-items:center;column-gap:12px;text-align:left;max-width:min(92vw,400px);width:max-content;padding:8px 16px 8px 8px!important}
+body.touch #card.shot .shotsvg{width:112px;height:68px;margin:0;grid-row:1/3}
+@media (orientation:landscape) and (max-width:760px){body.touch #card.shot{max-width:calc(100vw - 390px)}body.touch #card.shot .shotsvg{width:90px;height:54px}}
+body.touch #card.shot h2{justify-content:flex-start;font-size:11px;letter-spacing:2px;white-space:nowrap}body.touch #card.shot h2:before,body.touch #card.shot h2:after{display:none}
+body.touch #card.shot p{font-size:14px!important;letter-spacing:.5px;text-transform:none;margin:4px 0 0!important;line-height:1.25}
+#replay{position:fixed;inset:0;z-index:30;pointer-events:none}
+#replay .lb{position:absolute;left:0;right:0;height:9vh;background:#000;animation:lbIn .35s ease-out}#replay .t{top:0}#replay .b{bottom:0}
+@keyframes lbIn{from{transform:scaleY(0)}}
+#replay span{position:absolute;left:50%;bottom:calc(9vh + 12px);transform:translateX(-50%);font:600 12px/1 var(--disp,system-ui);letter-spacing:3px;text-transform:uppercase;color:rgba(255,255,255,.75)}#replay span b{color:#ff6a52;margin-right:10px}
+body.replay #hud,body.replay #phoneBtn,body.replay #hotbar,body.replay #prompt,body.replay #opticw,body.replay #card,body.replay #banner,body.replay #aware,body.replay #touch,body.replay #tbtnrow{visibility:hidden!important}
 body.scoped #hotbar,body.scoped #banner,body.scoped #card{opacity:.18;transition:opacity .2s}
 body.scoped #banner,body.scoped #card{opacity:0}
 .ph-home{height:5px;box-shadow:0 0 0 14px transparent}
@@ -1008,6 +1052,34 @@ body.pad #stats,body.pad #toasts,body.pad #prompt,body.pad #ammo,body.pad #vhud{
 body.pad #touch{display:none!important}
 body.pad #prompt kbd{min-width:26px;border-radius:13px!important;background:#5fbf6a!important;color:#0d1a0f!important;border:0!important;text-align:center}
 .padfocus{scroll-margin:40px}
+
+/* ---- Logbook (extras.js) */
+.xt-seg button{font-size:11px;padding:7px 1px}
+.xt-row{display:flex;align-items:center;gap:10px;padding:10px 12px 12px;background:rgba(255,255,255,.07);border-radius:12px;margin-bottom:6px;position:relative;overflow:hidden}
+.xt-row div{flex:1;min-width:0}.xt-row b{display:block;font:700 13px/1.3 system-ui;color:#fff}.xt-row small{color:rgba(255,255,255,.68);font:600 11px system-ui}
+.xt-row i{position:absolute;left:0;bottom:0;height:3px;width:calc(var(--k) * 100%);background:#7ad0a0;border-radius:0 2px 2px 0}
+.xt-row.done b{color:#a6e8b8}.xt-row.done i{background:#a6e8b8}
+.xt-kv{display:grid;grid-template-columns:1fr auto;gap:7px 10px;font:600 12px system-ui;color:rgba(255,255,255,.72);background:rgba(255,255,255,.06);border-radius:12px;padding:10px 12px;margin-bottom:12px}.xt-kv b{color:#fff;text-align:right}
+.xt-badge{display:flex;gap:10px;align-items:center;padding:8px 10px;border-radius:11px;background:rgba(255,255,255,.05);margin-bottom:5px;opacity:.62}.xt-badge.got{opacity:1;background:rgba(240,190,80,.15)}
+.xt-badge i{font-style:normal;font-size:18px;color:#f0c050;width:22px;text-align:center;flex:none}.xt-badge b{display:block;font:700 12.5px system-ui;color:#fff}.xt-badge small{font:500 11px/1.3 system-ui;color:rgba(255,255,255,.72)}
+.xt-jr p{margin:0 0 7px;padding:8px 10px;background:rgba(255,255,255,.06);border-radius:10px;font:500 12.5px/1.4 system-ui;color:#eee}.xt-jr small{display:block;color:#9fd0b4;font:700 10px system-ui;letter-spacing:.06em;text-transform:uppercase;margin-bottom:2px}
+.xt-btns{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}.xt-btns .btn{flex:1;min-width:118px}
+.app-log h4{margin:12px 0 7px}
+
+/* ---- Large text setting */
+body.bigtext .toast{font-size:17px!important;line-height:1.35!important}
+body.bigtext.touch .toast{font-size:14.5px!important}
+body.bigtext #prompt{font-size:16.5px!important}
+body.bigtext.touch #prompt{font-size:15px!important}
+body.bigtext #obj b{font-size:16px!important}body.bigtext #obj small,body.bigtext #obj span{font-size:13.5px!important}
+body.bigtext #card small,body.bigtext #card span{font-size:115%}
+body.bigtext #panel{font-size:16px}
+
+/* guide objective: title only where space is short; Logbook buttons big enough to tap */
+@media (orientation:portrait){body.touch #obj span{display:none}}
+@media (max-height:400px){body.bigtext #obj span{display:none}}
+body.touch .xt-btns .btn{min-height:42px}
+@media (orientation:portrait){body.touch.cardup #toasts{visibility:hidden}} /* a narrow screen shows the card alone for its few seconds */
 </style>
 <script type="importmap">
 {"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}
@@ -1032,8 +1104,10 @@ body.pad #prompt kbd{min-width:26px;border-radius:13px!important;background:#5fb
   <div id="compass" class="glass"><div id="cstrip"></div></div>
   <button id="phoneBtn" class="glass" aria-label="Phone"><svg viewBox="0 0 24 24"><rect x="6.5" y="2.5" width="11" height="19" rx="2.5"/><path d="M10.5 18.5h3"/></svg><b id="phBadge" hidden></b></button>
   <div id="miniw"><canvas id="mini" width="96" height="96"></canvas><b class="mn">N</b></div>
-  <div id="toasts"></div>
+  <div id="toasts"><div id="obj" class="toast obj" hidden role="button" tabindex="-1" aria-label="Current objective: open Quests"></div></div>
   <div id="xhair" hidden></div>
+  <div id="aware" hidden role="status"><i aria-hidden="true"></i><span class="full"></span><span class="sh" aria-hidden="true"></span><b aria-hidden="true"><em></em></b></div>
+  <div id="hitmk" hidden aria-hidden="true"></div>
   <div id="opticw" hidden><svg id="optic" viewBox="-50 -50 100 100" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
     <defs>
       <mask id="mScope"><rect x="-600" y="-600" width="1200" height="1200" fill="#fff"/><circle r="44" fill="#000"/></mask>
@@ -1082,7 +1156,7 @@ body.pad #prompt kbd{min-width:26px;border-radius:13px!important;background:#5fb
   <div id="tmenu"><div class="tsub"><button data-t="map" aria-label="Map"><svg viewBox="0 0 24 24"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z M9 4v14 M15 6v14"/></svg></button><button data-t="camp" aria-label="Build a fire"><svg viewBox="0 0 24 24"><path d="M12 3c2 3 5 5 5 9a5 5 0 01-10 0c0-2 1-3 2-4 0 2 1 3 2 3-1-3 0-6 1-8z M4 21l16-3 M4 18l16 3"/></svg></button><button data-t="photo" aria-label="Photo mode"><svg viewBox="0 0 24 24"><path d="M2.5 7.5h4l2-3h7l2 3h4v12h-19z"/><circle cx="12" cy="13" r="4"/></svg></button><button data-t="yell" aria-label="Shout or bear spray"><svg viewBox="0 0 24 24"><path d="M3 9v6h4l6 5V4L7 9z M16 8c2 2 2 6 0 8 M19 5c4 4 4 10 0 14"/></svg></button><button data-t="ping" aria-label="Ping"><svg viewBox="0 0 24 24"><path d="M12 22s7-7.5 7-12.5a7 7 0 00-14 0C5 14.5 12 22 12 22z"/><circle cx="12" cy="9.5" r="2.5"/></svg></button></div><button data-m="more" id="tmore" aria-label="More actions" aria-expanded="false"><svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg></button><button data-t="torch" aria-label="Flashlight"><svg viewBox="0 0 24 24"><path d="M9 2h6v5l-1.5 3v11h-3V10L9 7z M9 5h6 M17 4l3-2 M17 7h4 M17 10l3 2"/></svg></button><button data-t="view" aria-label="View"><svg viewBox="0 0 24 24"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button><button data-t="journal" aria-label="Pack"><svg viewBox="0 0 24 24"><path d="M7 8V6a5 5 0 0110 0v2 M5 8h14l-1 13H6z M9 13h6"/></svg></button></div>
   <div id="drive">
     <div id="steer"><svg id="wheel" viewBox="-50 -50 100 100"><circle r="44" fill="none" stroke-width="7"/><circle r="9"/><path d="M-9 0H-41 M9 0H41 M0 9V41" stroke-width="7"/><path d="M-5 -44h10" stroke="#e9853a" stroke-width="7"/></svg><span>Drag to steer</span></div>
-    <div id="dtog"><button data-d="winch">Winch</button><button data-d="low">4LO</button><button data-d="lock">Lock</button><button data-d="exit" id="dexit">Exit</button></div>
+    <div id="dtog"><button data-d="winch">Winch</button><button data-d="low">4LO</button><button data-d="lock">Lock</button><button data-d="radio" aria-label="Truck radio">Radio</button><button data-d="exit" id="dexit">Exit</button></div>
     <div id="pedals"><button data-p="brake" id="pbrake"><b>Brake</b><small>hold to reverse</small></button><button data-p="gas" id="pgas"><b>Gas</b></button></div>
   </div>
   <div id="tbtns">
@@ -1094,6 +1168,7 @@ body.pad #prompt kbd{min-width:26px;border-radius:13px!important;background:#5fb
 <div id="hotbar"></div>
 
 <div id="card" class="px" hidden></div>
+<div id="replay" hidden aria-live="polite"><i class="lb t"></i><i class="lb b"></i><span><b>Replay</b> Tap to skip</span></div>
 
 <div id="title">
   <div id="tcard">

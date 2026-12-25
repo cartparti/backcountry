@@ -25,6 +25,10 @@ import { River } from './river.js';
 import { Horses } from './horses.js';
 import { Land } from './land.js';
 import { PadNav } from './padnav.js';
+import { encodeSave, decodeSave, shareFile, copyText } from './transfer.js';
+import { HuntFX } from './huntfx.js';
+import { Guide } from './guide.js';
+import { Extras, ROCKS as XT_ROCKS } from './extras.js';
 import { VOICES as FVOICES } from './fauna.js';
 let MG = null, FA = null;
 
@@ -40,8 +44,9 @@ const isTouch = matchMedia('(pointer:coarse)').matches;
 
 // ============================================================ settings & state
 const SAVE_KEY = 'backcountry-save-v1', SET_KEY = 'backcountry-settings-v2';
-const settings = { pixel: 0, gfx: isTouch ? 'medium' : 'high', view: isTouch ? 0 : 1, shadows: true, vol: 0.7, sens: 1, invertY: false, cam: 'iso' };
+const settings = { pixel: 0, gfx: isTouch ? 'medium' : 'high', view: isTouch ? 0 : 1, shadows: true, battery: false, autoRes: isTouch, replay: 'kills', text: 'normal', vol: 0.7, sens: 1, invertY: false, cam: 'iso' };
 try { Object.assign(settings, JSON.parse(localStorage.getItem(SET_KEY) || '{}')); } catch (e) {}
+document.body.classList.toggle('bigtext', settings.text === 'large');
 const saveSettings = () => { try { localStorage.setItem(SET_KEY, JSON.stringify(settings)); } catch (e) {} };
 
 const DAY_SECONDS = 720;          // one in-game day = 12 real minutes
@@ -174,7 +179,7 @@ function defaultCfg(id) {
 
 function newState() {
   return {
-    v: 4, day: 1, time: 7.5, cash: 800, earned: 0, gear: {}, closet: {}, orders: [],
+    v: 4, day: 1, time: 7.5, cash: 800, guide: { i: 0, b: null, on: true }, earned: 0, gear: {}, closet: {}, orders: [],
     p: { x: 6.5, z: 12.5, y: 20, face: Math.PI },
     camYaw: Math.PI * 0.75, camPitch: -0.25,
     veh: { x: 14, z: 9, h: Math.PI * 0.5 },
@@ -666,10 +671,26 @@ scene.background = sky;
 // Graphics: smooth (default, crisp voxels at screen resolution) or a retro pixel filter.
 let fpView = false;   // the View button: first person on foot, the driver's seat in a rig
 const iso = () => settings.cam !== 'chase' && !fpView;
+// ---- performance & battery (phones): adaptive resolution, a 30 fps battery saver, slow redraws behind menus
+const PERF = { scale: 1, ema: 16.7, slow: 0, fast: 0, lastDraw: 0, frames: 0, shadowSkip: 0 };
+function frameCap() {
+  if (MG && MG.on) return settings.battery ? 30 : 0; // minigames need every frame
+  if (!playing || creator || panelOpen() || (PHN && PHN.on)) return settings.battery ? 15 : 30; // menus and the title barely move
+  return settings.battery ? 30 : 0;
+}
+function perfTrack(ms, cap) {
+  if (!settings.autoRes || !playing || ms > 250) return;
+  PERF.ema += (ms - PERF.ema) * 0.05;
+  const target = 1000 / (cap || 60);
+  if (PERF.ema > target * 1.35) { PERF.slow += ms; PERF.fast = 0; } else if (PERF.ema < target * 1.08) { PERF.fast += ms; PERF.slow = 0; } else { PERF.slow = PERF.fast = 0; }
+  if (PERF.slow > 2500 && PERF.scale > 0.62) { PERF.scale = Math.max(0.62, PERF.scale - 0.12); PERF.slow = 0; PERF.ema = target; resize(); }
+  else if (PERF.fast > 9000 && PERF.scale < 1) { PERF.scale = Math.min(1, PERF.scale + 0.08); PERF.fast = 0; resize(); }
+}
 function resize() {
   const px = settings.pixel ? settings.pixel + 1 : 0;
   canvas.classList.toggle('pix', !!px);
-  const dpr = px ? 1 / px : Math.min(devicePixelRatio || 1, isTouch ? 1.6 : 2);
+  const top = Math.min(devicePixelRatio || 1, isTouch ? 1.6 : 2, settings.battery ? 1.25 : 9);
+  const dpr = px ? 1 / px : Math.max(Math.min(1, top), top * (settings.autoRes ? PERF.scale : 1));
   const w = Math.max(1, Math.round(innerWidth * dpr)), h = Math.max(1, Math.round(innerHeight * dpr));
   renderer.setSize(w, h, false);
   camera.aspect = w / h; camera.updateProjectionMatrix();
@@ -678,9 +699,11 @@ addEventListener('resize', resize); resize();
 
 // post-processing (post.js): HDR buffer -> ambient occlusion, haze, bloom, light shafts, film grade, vignette, FXAA
 const post = new Post(renderer);
+const HUNTFX = new HuntFX({ scene, camera, $ });
 const GP = { sunDir: new THREE.Vector3(0, 1, 0), haze: new THREE.Color(), hazeSun: new THREE.Color(), hazeK: 0.002, hazeH: 0, hazeStart: 60, expo: 1, sat: 1, contrast: 1, bloom: 0.4, bloomThresh: 1.1, vig: 0.35, shaft: 0,
   lift: new THREE.Vector3(), gain: new THREE.Vector3(1, 1, 1), shadowT: new THREE.Vector3(1, 1, 1), highT: new THREE.Vector3(1, 1, 1), aoRad: 1.4, aoK: 0.9 };
-function present(sc, cam) { post.quality = settings.gfx; post.render(sc || scene, cam || camera, GP); }
+let menuOnWas = false;
+function present(sc, cam) { const mo = !!S && panelOpen(); if (mo !== menuOnWas) { menuOnWas = mo; document.body.classList.toggle('menuon', mo); } post.quality = settings.battery && settings.gfx === 'high' ? 'medium' : settings.gfx; post.render(sc || scene, cam || camera, GP); }
 const hemi = new THREE.HemisphereLight(0xcfe8ff, 0x4a3a28, 0.9);
 scene.add(hemi);
 const sun = new THREE.DirectionalLight(0xfff1d6, 2.2);
@@ -1413,6 +1436,7 @@ paintIcons(document);
 // ============================================================ audio (synthesised)
 let tyreNode = null, crickets = null, cicadas = null;
 let AC = null, master = null, out = null, noiseBuf = null, eng = null, wind = null, rainNode = null, winchNode = null, waterNode = null, verb = null;
+let ambBus = null, roofNode = null, leafNode = null, alpNode = null, echoC = 0.4, echoCT = 0; // soundscape (audio depth pass)
 function audioInit() {
   if (AC) { if (AC.state === 'suspended') AC.resume().catch(() => {}); return; }
   try {
@@ -1427,7 +1451,12 @@ function audioInit() {
     const ir = AC.createBuffer(2, AC.sampleRate * 2.4 | 0, AC.sampleRate);
     for (let c = 0; c < 2; c++) { const ch = ir.getChannelData(c); for (let i = 0; i < ch.length; i++) ch[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / ch.length, 3.2); }
     const conv = AC.createConvolver(); conv.buffer = ir; const vg = AC.createGain(); vg.gain.value = 0.5; conv.connect(vg); vg.connect(master); verb = conv;
-    const loopNoise = (type, f, gain, q = 0.7) => { const n = AC.createBufferSource(); n.buffer = noiseBuf; n.loop = true; const fl = AC.createBiquadFilter(); fl.type = type; fl.frequency.value = f; fl.Q.value = q; const g = AC.createGain(); g.gain.value = gain; n.connect(fl); fl.connect(g); g.connect(master); n.start(0, Math.random() * 1.5); return { f: fl, g }; };
+    // the outdoors goes through one lowpass: wide open on foot, closed down in the cab or the tent
+    ambBus = AC.createBiquadFilter(); ambBus.type = 'lowpass'; ambBus.frequency.value = 18000; ambBus.Q.value = 0.5; ambBus.connect(master);
+    const loopNoise = (type, f, gain, q = 0.7, dest = ambBus) => { const n = AC.createBufferSource(); n.buffer = noiseBuf; n.loop = true; const fl = AC.createBiquadFilter(); fl.type = type; fl.frequency.value = f; fl.Q.value = q; const g = AC.createGain(); g.gain.value = gain; n.connect(fl); fl.connect(g); g.connect(dest); n.start(0, Math.random() * 1.5); return { f: fl, g }; };
+    roofNode = loopNoise('bandpass', 380, 0, 0.8, master); // rain drumming on the cab roof or the tent fly
+    leafNode = loopNoise('bandpass', 2600, 0, 0.5);      // leaves and needles hissing in the wind under trees
+    alpNode = loopNoise('lowpass', 140, 0, 0.9);         // the deep roar of high mountain wind
     // engine: a looped buffer holding one full engine cycle (two crank turns) of exhaust pulses, one per cylinder,
     // pitched by revs. Soft saturation, a low exhaust 'body' resonance and a throttle-opened lowpass give it weight.
     const sat = AC.createWaveShaper(); { const n = 1024, c = new Float32Array(n); for (let i = 0; i < n; i++) { const x = i / (n - 1) * 2 - 1; c[i] = Math.tanh(x * 2.2) / Math.tanh(2.2); } sat.curve = c; }
@@ -1443,27 +1472,28 @@ function audioInit() {
     const wf = AC.createBiquadFilter(); wf.type = 'lowpass'; wf.frequency.value = 700; wo.connect(wf); wf.connect(wg); wg.connect(master); wo.start();
     winchNode = { o: wo, g: wg };
     // a second, detuned engine voice and an idle 'lope' give the motor body; the intake hiss rises with throttle
-    eng.intake = loopNoise('bandpass', 900, 0, 1.4); eng.rpm = 800; eng.gear = 1;
+    eng.intake = loopNoise('bandpass', 900, 0, 1.4, master); eng.rpm = 800; eng.gear = 1;
     // tyres on the ground: one noise voice re-tuned per surface (gravel crunch, sand hiss, snow squeak, mud slop, tarmac-like rock hum)
-    tyreNode = loopNoise('bandpass', 1200, 0, 1);
+    tyreNode = loopNoise('bandpass', 1200, 0, 1, master);
     // insects: a pulsing bed (crickets at night, cicadas on hot afternoons) amplitude-modulated by a slow square
     const mkBed = (fc, q, rate) => {
       const n = AC.createBufferSource(); n.buffer = noiseBuf; n.loop = true; const fl = AC.createBiquadFilter(); fl.type = 'bandpass'; fl.frequency.value = fc; fl.Q.value = q;
       const am = AC.createGain(); am.gain.value = 0.5; const lfo = AC.createOscillator(); lfo.type = 'square'; lfo.frequency.value = rate; const lfoG = AC.createGain(); lfoG.gain.value = 0.5; lfo.connect(lfoG); lfoG.connect(am.gain);
-      const g = AC.createGain(); g.gain.value = 0; n.connect(fl); fl.connect(am); am.connect(g); g.connect(master); n.start(0, Math.random()); lfo.start(); return { g, lfo, f: fl };
+      const g = AC.createGain(); g.gain.value = 0; n.connect(fl); fl.connect(am); am.connect(g); g.connect(ambBus); n.start(0, Math.random()); lfo.start(); return { g, lfo, f: fl };
     };
     crickets = mkBed(4400, 12, 2.6); cicadas = mkBed(5600, 4, 38);
   } catch (e) { AC = null; }
 }
 // play fn's sounds from a world position: stereo pan by bearing, distance falloff, more reverb when far
+const fin = (v, d = 0) => Number.isFinite(v) ? v : d;
 function atPos(x, z, fn, wet = 0) {
-  if (!AC) return;
+  if (!AC || !Number.isFinite(x) || !Number.isFinite(z)) return;
   const dx = x - S.p.x, dz = z - S.p.z, dist = Math.hypot(dx, dz), ang = Math.atan2(dx, dz) - Math.atan2(-Math.sin(S.camYaw), -Math.cos(S.camYaw));
   const g = AC.createGain(); g.gain.value = 1 / (1 + dist / 40);
   let node = g;
   if (AC.createStereoPanner) { const pn = AC.createStereoPanner(); pn.pan.value = clamp(-Math.sin(ang), -1, 1) * 0.8; g.connect(pn); node = pn; }
-  const lp = AC.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 9000 / (1 + dist / 60); node.connect(lp); lp.connect(master);
-  if (verb) { const s = AC.createGain(); s.gain.value = Math.min(0.9, wet + dist / 250); lp.connect(s); s.connect(verb); }
+  const lp = AC.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 9000 / (1 + dist / 60); node.connect(lp); lp.connect(ambBus || master);
+  if (verb) { const s = AC.createGain(); s.gain.value = Math.min(0.95, wet + dist / 250 + echoC * 0.35); lp.connect(s); s.connect(verb); }
   out = g; try { fn(); } finally { out = master; }
 }
 function noiseHit(dur, freq, gain, type = 'lowpass', q = 0.7, delay = 0) {
@@ -1491,6 +1521,34 @@ function call(pts, dur, gain, type = 'sine', vib = 0, delay = 0) {
   g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(gain, t + Math.min(0.06, dur * 0.2)); g.gain.setValueAtTime(gain, t + dur * 0.75); g.gain.exponentialRampToValueAtTime(0.0008, t + dur);
   o.connect(g); g.connect(out || master); o.start(t); o.stop(t + dur + 0.05);
 }
+// rifle echoes off real terrain: walk out along 16 bearings; the first rise well above you is a reflector.
+// delay = there and back at 343 m/s; level by distance and wall height; panned to the side it came from
+function shotEchoes(boom) {
+  if (!AC) return;
+  const hits = [], h0 = S.p.y + 1.5;
+  for (let k = 0; k < 16; k++) {
+    const a = k / 16 * 6.283, cx = Math.cos(a), cz = Math.sin(a);
+    for (let d = 40; d <= 900; d += d < 200 ? 20 : 45) {
+      const rise = groundAt(S.p.x + cx * d, S.p.z + cz * d) - h0;
+      if (rise > 10 + d * 0.025) { hits.push({ x: S.p.x + cx * d, z: S.p.z + cz * d, d, w: Math.min(1, rise / 60) }); break; }
+    }
+  }
+  hits.sort((a, b) => b.w / (1 + b.d / 180) - a.w / (1 + a.d / 180));
+  for (const e of hits.slice(0, 5)) {
+    const delay = 2 * e.d / 343, g = 0.5 * boom * e.w / (1 + e.d / 160);
+    atPos(e.x, e.z, () => { noiseHit(0.9 + e.d / 600, 900 / (1 + e.d / 300) + 150, g, 'lowpass', 0.7, delay); noiseHit(0.5, 320, g * 0.6, 'lowpass', 0.7, delay + 0.06); }, 0.6);
+  }
+}
+// regional voices for the ambience scheduler
+const VOICE = {
+  raven() { call([[0, 520], [0.4, 470], [1, 430]], 0.32, 0.05, 'sawtooth', 8); call([[0, 500], [1, 420]], 0.28, 0.04, 'sawtooth', 8, 0.45); },
+  wren() { for (let i = 0; i < 9; i++) tone(3600 - i * 210, 0.07, 'sine', 0.022, 3500 - i * 210, i * 0.085); }, // the canyon wren's falling laugh
+  pika() { tone(2900, 0.09, 'sine', 0.03, 2500); tone(2950, 0.08, 'sine', 0.025, 2550, 0.22); },
+  creak() { tone(rand(140, 220), rand(0.6, 1.2), 'sawtooth', 0.012, rand(110, 180), 0, 0.2); },
+  woodpecker() { const n = 12 + (Math.random() * 10 | 0); for (let i = 0; i < n; i++) noiseHit(0.018, 1800, 0.06, 'bandpass', 4, i * 0.045); },
+  lap() { noiseHit(0.5, 500, 0.05, 'lowpass', 0.8); noiseHit(0.35, 900, 0.025, 'bandpass', 1, 0.25); },
+  rockfall() { for (let i = 0; i < 7; i++) noiseHit(0.12, 600 + rand(0, 900), 0.05 / (1 + i * 0.3), 'bandpass', 2, i * rand(0.08, 0.2)); },
+};
 // how enclosed the player is: canyon walls and ridges throw the rifle report back
 function echoK() {
   let rise = 0;
@@ -1540,7 +1598,8 @@ const sfx = {
     noiseHit(len, 1800 + hz * 9, boom, 'lowpass', 0.6); noiseHit(len * 2, 300 + hz * 2.2, 0.8 * boom); tone(hz * 0.75, len * 0.65, 'sine', 0.6 * boom, hz * 0.36);
     if (G && G.pellets) noiseHit(len * 0.6, 900, 0.5 * boom, 'bandpass', 0.8); // the shotgun's flat whump
     const e = echoK() * ech;
-    for (let i = 1; i <= 4; i++) noiseHit(0.7 + i * 0.25, 700 / i + 180, 0.4 * e * boom / i, 'lowpass', 0.7, 0.3 + i * 0.55 * (1.2 - e * 0.5) + rand(0, 0.12));
+    for (let i = 1; i <= 4; i++) noiseHit(0.7 + i * 0.25, 700 / i + 180, 0.25 * e * boom / i, 'lowpass', 0.7, 0.3 + i * 0.55 * (1.2 - e * 0.5) + rand(0, 0.12));
+    shotEchoes(boom * ech); if (XT && S) XT.onShot(S.p.x, S.p.z); // and a slap back from every cliff and ridge that faces you, at the right delay and side
     if (G && G.look && G.look.lever) { tone(900, 0.03, 'square', 0.05, 0, 0.35); noiseHit(0.05, 2600, 0.12, 'bandpass', 3, 0.42); }
     if (G && G.look && G.look.pump) { noiseHit(0.06, 1800, 0.18, 'bandpass', 2, 0.4); noiseHit(0.06, 2200, 0.18, 'bandpass', 2, 0.55); }
   },
@@ -1557,7 +1616,7 @@ const sfx = {
   snort() { noiseHit(0.35, 900, 0.3, 'bandpass', 1.5); },
   hooves() { for (let i = 0; i < 6; i++) noiseHit(0.06, 300, 0.12, 'lowpass', 1, i * 0.11 + rand(0, 0.04)); },
   door() { tone(140, 0.12, 'square', 0.08, 90); noiseHit(0.12, 600, 0.12); },
-  thunder() { noiseHit(2.8, 180, 0.9); noiseHit(1.4, 400, 0.4); noiseHit(3.5, 90, 0.5, 'lowpass', 0.7, 0.6); },
+  thunder(close = 0.5) { if (close > 0.6) { noiseHit(0.25, 4200, 0.5 * close, 'highpass', 0.6); noiseHit(0.6, 1600, 0.5 * close); } noiseHit(2.8, 180, 0.6 + close * 0.5); noiseHit(1.4, 400, 0.25 + close * 0.3); noiseHit(3.5 + (1 - close) * 2, 90, 0.5, 'lowpass', 0.7, 0.6 - close * 0.4); },
   dig() { noiseHit(0.25, 1800, 0.25, 'bandpass', 2); },
   clunk() { tone(90, 0.2, 'square', 0.15, 50); noiseHit(0.2, 600, 0.3); },
   cash() { tone(1318, 0.08, 'triangle', 0.06); tone(1760, 0.14, 'triangle', 0.06, 0, 0.08); },
@@ -1691,7 +1750,7 @@ function pollInput(dt) {
     winch: tap('KeyG') || tap('T_winch'), low: tap('KeyL') || tap('T_low'), lock: tap('KeyK') || tap('T_lock'),
     brake: k('Space') && S.inTruck,
     view: tap('KeyV') || tap('T_view'), torch: tap('KeyT') || tap('T_torch'), camp: tap('KeyC') || tap('T_camp'),
-    yell: tap('KeyY') || tap('T_yell'), photo: tap('KeyP') || tap('T_photo'), phone: tap('KeyN') || tap('T_phone'), dog: tap('KeyH') || tap('T_dog'), ping: tap('KeyZ') || tap('Mouse1') || tap('T_ping'),
+    yell: tap('KeyY') || tap('T_yell'), photo: tap('KeyP') || tap('T_photo'), phone: tap('KeyN') || tap('T_phone'), dog: tap('KeyH') || tap('T_dog'), ping: tap('KeyZ') || tap('Mouse1') || tap('T_ping'), radio: tap('KeyB') || tap('T_radio'),
   };
   if (stickV.x || stickV.y) { mx = stickV.x; my = stickV.y; if (Math.hypot(mx, my) > 0.97 && !S.inTruck) sprint = true; }
   if (S.inTruck && (driveT.steer || driveT.gas || driveT.brake)) { // brake slows you, then reverses once stopped
@@ -1722,6 +1781,7 @@ function pollInput(dt) {
       if (tp(2)) P.winch = true;
       if (tp(13)) P.low = true;
       if (tp(14)) P.lock = true;
+      if (tp(15)) P.radio = true;
     } else {
       if (b(7)) use = true; if (tp(7)) P.use = true;
       if (b(6)) aim = true;
@@ -1747,17 +1807,17 @@ function pollInput(dt) {
   Object.assign(I, { mx: clamp(mx, -1, 1), my: clamp(my, -1, 1), lx, ly, use, aim, sprint, P });
 }
 const KEYS = {
-  kb: { sprint: 'Shift', view: 'V', interact: 'E', use: 'Click', eat: 'F', aim: 'Right-click', winch: 'G', low: 'L', lock: 'K', torch: 'T', camp: 'C', yell: 'Y', photo: 'P', dog: 'H', ping: 'Z', phone: 'N' },
-  pad: { sprint: 'L3', view: 'R3', interact: 'A', use: 'RT', eat: 'B', aim: 'LT', winch: 'X', low: 'D-pad ↓', lock: 'D-pad ←', torch: 'D-pad ↑', camp: 'Y', yell: 'D-pad ↓', photo: 'the Album tab', dog: 'the Dog tab', ping: 'the Friends tab' },
-  touch: { sprint: 'Run', view: 'View', interact: 'Act', use: 'Use', eat: 'Eat', aim: 'Aim', winch: 'Winch', low: 'Low', lock: 'Lock', torch: 'the Light button', camp: 'the Fire button', yell: 'the Shout button', photo: 'the Camera button', dog: 'the Dog tab', ping: 'the Ping button' },
+  kb: { sprint: 'Shift', view: 'V', interact: 'E', use: 'Click', eat: 'F', aim: 'Right-click', winch: 'G', low: 'L', lock: 'K', torch: 'T', camp: 'C', yell: 'Y', photo: 'P', dog: 'H', ping: 'Z', phone: 'N', radio: 'B' },
+  pad: { sprint: 'L3', view: 'R3', interact: 'A', use: 'RT', eat: 'B', aim: 'LT', winch: 'X', low: 'D-pad ↓', lock: 'D-pad ←', torch: 'D-pad ↑', camp: 'Y', yell: 'D-pad ↓', photo: 'the Album tab', dog: 'the Dog tab', ping: 'the Friends tab', radio: 'D-pad →' },
+  touch: { sprint: 'Run', view: 'View', interact: 'Act', use: 'Use', eat: 'Eat', aim: 'Aim', winch: 'Winch', low: 'Low', lock: 'Lock', torch: 'the Light button', camp: 'the Fire button', yell: 'the Shout button', photo: 'the Camera button', dog: 'the Dog tab', ping: 'the Ping button', radio: 'the Radio button' },
 };
 const keyName = a => KEYS[I.mode][a];
 
 // ============================================================ HUD helpers
 function toast(msg) {
   const t = document.createElement('div'); t.className = 'toast'; t.textContent = msg;
-  $('toasts').prepend(t); placeToasts();
-  const live = [...$('toasts').children].filter(e => !e.classList.contains('gone'));
+  const box = $('toasts'), ob = $('obj'); if (ob && ob.parentNode === box) ob.after(t); else box.prepend(t); placeToasts(); // the pinned objective stays on top
+  const live = [...box.children].filter(e => !e.classList.contains('gone') && e.id !== 'obj');
   for (const e of live.slice(3)) fadeAway(e);
   setTimeout(() => fadeAway(t), 5500);
 }
@@ -1792,9 +1852,10 @@ function fadeAway(e) { if (e.classList.contains('gone')) return; e.classList.add
 // Centre-screen announcements (region banners and achievement cards) share one slot and queue up,
 // so two never sit on top of each other. A banner jumps the queue and cuts a card short.
 const CQ = []; let cqCur = null, cqT = 0;
-function showCard(title, line, icon) {
+let showCard = function (title, line, icon, svg) {
   if (CQ.some(q => q.k === 'card' && q.title === title && q.line === line)) return;
-  CQ.push({ k: 'card', title, line, icon }); while (CQ.length > 5) CQ.splice(CQ.findIndex(q => q.k === 'card'), 1);
+  if (svg) { CQ.unshift({ k: 'card', title, line, icon, svg }); if (cqCur && cqCur.k === 'card') cqT = Math.min(cqT, 0.1); else if (!cqCur) cqNext(); return; } // a shot result jumps the queue
+  CQ.push({ k: 'card', title, line, icon, svg }); while (CQ.length > 5) CQ.splice(CQ.findIndex(q => q.k === 'card'), 1);
   if (!cqCur) cqNext();
 }
 function showBanner(R) {
@@ -1803,15 +1864,16 @@ function showBanner(R) {
   if (!cqCur) cqNext(); else if (cqCur.k === 'card') cqT = Math.min(cqT, 0.15); else cqNext();
 }
 function cqNext() {
-  $('card').hidden = true; $('banner').hidden = true; cqCur = CQ.shift() || null; if (!cqCur) return;
+  $('card').hidden = true; $('banner').hidden = true; cqCur = CQ.shift() || null; document.body.classList.toggle('cardup', !!cqCur && cqCur.k !== 'banner'); if (!cqCur) return;
   if (cqCur.k === 'banner') {
     const b = $('banner'), R = cqCur.R; b.innerHTML = ''; const h = document.createElement('h2'); h.textContent = R.name; const p = document.createElement('p'); p.textContent = R.blurb;
     b.append(h, p); b.hidden = false; cqT = 4.2;
   } else {
     const c = $('card'); c.innerHTML = '';
-    if (cqCur.icon) { const t = document.createElement('template'); t.innerHTML = svgIcon(cqCur.icon); c.append(t.content.firstChild); }
+    c.classList.toggle('shot', !!cqCur.svg);
+    if (cqCur.svg || cqCur.icon) { const t = document.createElement('template'); t.innerHTML = cqCur.svg || svgIcon(cqCur.icon); c.append(t.content.firstElementChild); }
     const h = document.createElement('h2'); h.textContent = cqCur.title; const p = document.createElement('p'); p.textContent = cqCur.line;
-    c.append(h, p); c.hidden = false; cqT = CQ.length ? 2.4 : 3.2;
+    c.append(h, p); c.hidden = false; cqT = cqCur.svg ? 4.6 : CQ.length ? 2.4 : 3.2;
   }
 }
 function cqTick(dt) { if (cqCur) { cqT -= dt; if (cqT <= 0) cqNext(); } }
@@ -1830,7 +1892,8 @@ function placeToasts() {
   if (innerHeight > innerWidth) room = Math.min(room, innerHeight * 0.42 - below - 14); // portrait: stop above the announcement slot
   room = Math.max(48, Math.round(room / z)); t.style.maxHeight = room + 'px';
   // newest first: keep whole toasts that fit, fold the older ones away rather than cut one in half
-  let used = 0; for (const k of [...t.children].reverse()) { k.classList.remove('fold'); const h = k.offsetHeight + 6; if (used + h > room && used > 0) k.classList.add('fold'); else used += h; }
+  const ob = $('obj'); let used = ob && !ob.hidden && ob.parentNode === t ? ob.offsetHeight + 6 : 0;
+  for (const k of [...t.children].reverse()) { if (k.id === 'obj') continue; k.classList.remove('fold'); const h = k.offsetHeight + 6; if (used + h > room && used > 0) k.classList.add('fold'); else used += h; }
 }
 if (window.ResizeObserver && $('stats')) new ResizeObserver(() => placeToasts()).observe($('stats')); // stats grow (riding, driving): toasts follow at once
 function earn(n, why) { S.cash += n; toast(`+${money(n)} · ${why}`); sfx.cash(); }
@@ -2187,7 +2250,7 @@ function buildFire() {
 }
 function lightFireAt(f) {
   MG.run('fire', { wet: Math.max(0, ((wx.k > 0.3 && !wx.snowy) ? wx.k : Math.min(1, S.soaked || 0)) - CAR.mods.fireEase) }).then(r => {
-    if (r.ok) { CAR.xp('survival', 8); f.lit = true; f.fuel = FIRE_BURN; f.unlit = false; toast('The fire is crackling. Warm up, dry off and cook here.'); save(); }
+    if (r.ok) { CAR.xp('survival', 8); if (XT) S.xt.fires++; f.lit = true; f.fuel = FIRE_BURN; f.unlit = false; toast('The fire is crackling. Warm up, dry off and cook here.'); save(); }
     else if (!r.quit) toast('It smoked and died. Try again: shield it from the wind and blow gently.');
   });
 }
@@ -2796,6 +2859,13 @@ function flee(a, x, z) {
   for (const b of animals) if (b !== a && b.herd === a.herd && b.state !== 'dead' && b.state !== 'flee') { b.state = 'flee'; b.t = rand(5, 8); b.h = a.h + rand(-0.4, 0.4); }
 }
 let herdTimer = 0, scentToldT = 0;
+// what made the herd bolt: shown once per herd in the awareness pill so the player learns what to change
+function spookedBy(a, why) {
+  if (a.state === 'flee' || a.state === 'dead') return;
+  const now = performance.now(); if (HUNTFX.spook && HUNTFX.spook.herd === a.herd && now - HUNTFX.spook.at < 6000) return;
+  HUNTFX.spook = { herd: a.herd, at: now, why, kind: a.kind };
+  if (Math.hypot(a.x - S.p.x, a.z - S.p.z) < 160) { atPos(a.x, a.z, sfx.snort, 0.15); atPos(a.x, a.z, sfx.hooves, 0.25); } // you hear them go
+}
 function updateAnimals(dt) {
   const fx = S.p.x, fz = S.p.z;
   herdTimer -= dt;
@@ -2821,9 +2891,23 @@ function updateAnimals(dt) {
     const WD = S.wind, down = WD && d > 0.5 ? ((a.x - fx) * Math.sin(WD.dir) + (a.z - fz) * Math.cos(WD.dir)) / d : 0;
     if (down < -0.5) sense *= 0.75;
     sense *= S.inTruck ? 1 : GEARO.sense; // camo and quiet fabric let you closer
+    if (XT) sense *= XT.senseK(S.inTruck); // a ground blind hides you; hunting pressure makes them jumpy
     if (S.onTower) sense = 0;
-    if (d < sense && a.state !== 'flee') flee(a, fx, fz);
-    else if (WD && !S.onTower && !S.inTruck && a.state !== 'flee' && a.state !== 'bed' && down > 0.8 && d < 35 + WD.spd * 10) { a.smell = (a.smell || 0) + dt; if (a.smell > 1.2) { a.smell = 0; flee(a, fx, fz); atPos(a.x, a.z, sfx.snort, 0.2); if (!scentToldT) { scentToldT = 1; toast('Winded! They caught your scent. Keep the wind in your face when you stalk.'); } } }
+    // awareness: inside ~2.4× their flight distance they start to notice you. Movement builds it, freezing lets it fade.
+    // past 0.4 they stop and stare (alert), at 1 (or if you come inside the flight distance) they bolt.
+    const notice = sense * 2.4, moving = S.inTruck ? tSpeed > 0.5 : !!(I.mx || I.my);
+    const why = S.inTruck ? 'heard the engine' : I.sprint && moving ? 'heard you running' : 'saw you move';
+    if (a.state !== 'flee' && a.state !== 'bed' && sense > 0) {
+      if (d < sense) { a.aware = 1; spookedBy(a, why); flee(a, fx, fz); }
+      else if (d < notice && moving) a.aware = Math.min(1, (a.aware || 0) + dt * (1 - (d - sense) / (notice - sense)) * (I.sprint || (S.inTruck && tSpeed > 3) ? 1.1 : 0.42));
+      else a.aware = Math.max(0, (a.aware || 0) - dt * (d < notice ? 0.12 : 0.3));
+      if (a.aware >= 1 && a.state !== 'flee') { spookedBy(a, why); flee(a, fx, fz); }
+      else if (a.aware > 0.4 && (a.state === 'graze' || a.state === 'walk')) { a.state = 'alert'; a.t = 1e9; if (Math.random() < 0.5) atPos(a.x, a.z, sfx.snort, 0.12); }
+      else if (a.state === 'alert' && a.aware < 0.15) { a.state = 'graze'; a.t = rand(2, 5); }
+      if (a.state === 'alert') a.h = Math.atan2(fx - a.x, fz - a.z); // head up, staring right at you
+    }
+    if (a.state === 'flee') a.aware = Math.max(0.3, (a.aware || 0) - dt * 0.05);
+    if (WD && !S.onTower && !S.inTruck && a.state !== 'flee' && a.state !== 'bed' && down > 0.8 && d < (35 + WD.spd * 10) * (XT ? XT.scentK() : 1)) { a.smell = (a.smell || 0) + dt; if (a.smell > 1.2) { a.smell = 0; a.aware = 1; spookedBy(a, 'caught your scent'); flee(a, fx, fz); atPos(a.x, a.z, sfx.snort, 0.2); if (!scentToldT) { scentToldT = 1; toast('Winded! They caught your scent. Keep the wind in your face when you stalk.'); } } }
     a.t -= dt;
     if (a.called && a.state === 'walk') { a.h = Math.atan2(fx - a.x, fz - a.z); a.t = Math.max(a.t, 1); if (d < 32) { a.called = 0; a.state = 'graze'; a.t = rand(5, 9); } }
     if (a.state === 'graze' && a.t <= 0) { a.state = 'walk'; a.t = rand(2, 5); a.h += rand(-1.5, 1.5); }
@@ -2862,9 +2946,10 @@ function updateAnimals(dt) {
     a.mesh.rotation.y += turn * tr; a.yr = lerp(a.yr || 0, turn * tr / Math.max(dt, 1e-3), Math.min(1, dt * 5));
     const hl = 0.8 * s0, hx = Math.sin(a.mesh.rotation.y) * hl, hz = Math.cos(a.mesh.rotation.y) * hl;
     const slope = d < 160 ? Math.atan2(groundAt(a.x - hx, a.z - hz) - groundAt(a.x + hx, a.z + hz), hl * 2) : 0;
-    a.mesh.rotation.x = lerp(a.mesh.rotation.x, clamp(slope, -0.45, 0.45) + (a.state === 'graze' ? 0.1 : 0) + (gi === 2 ? Math.sin(cy + 0.6) * 0.07 : 0), Math.min(1, dt * 7));
+    a.mesh.rotation.x = lerp(a.mesh.rotation.x, clamp(slope, -0.45, 0.45) + (a.state === 'graze' ? 0.1 : a.state === 'alert' ? -0.09 : 0) + (gi === 2 ? Math.sin(cy + 0.6) * 0.07 : 0), Math.min(1, dt * 7));
     a.mesh.rotation.z = lerp(a.mesh.rotation.z, clamp(-a.yr * a.spd * 0.025, -0.22, 0.22), Math.min(1, dt * 5));
   }
+  HUNTFX.update(dt, animals, S.p, a => 2.35 * ANIM_S[a.kind]);
 }
 
 // ============================================================ sign: blood drops and hoof prints
@@ -3472,12 +3557,20 @@ function shotRay(G, origin, dir, scoped, first) {
       if (p) { const t = p.distanceTo(ray.origin); if (t < bestT) { bestT = t; best = { a, p: p.add(bo) }; } }
     }
   }
+  const tg = XT ? XT.rayTarget(origin, dir, bestT, t => ballistic(origin, dir, t, scoped)) : null; // range steel
+  if (tg) { XT.hitTarget(tg, G.mv); if (first) HUNTFX.hitMarker(tg.p, 'small'); return; }
   const fh = FA ? FA.rayHit(origin, dir, bestT, scoped ? t => ballistic(origin, dir, t, true) : null) : null;
-  if (fh) hitFauna(fh.a, fh.t, G);
-  else if (best) hitAnimal(best.a, best.p, bestT, G);
+  if (fh) { hitFauna(fh.a, fh.t, G); if (first) HUNTFX.hitMarker(origin.clone().addScaledVector(dir, fh.t), 'small'); }
+  else if (best) hitAnimal(best.a, best.p, bestT, G, origin);
+  else if (first && block < (G.range || 320) - 1) { // a miss: the bullet kicks up dirt (or snow) where it lands, so you can correct
+    const x = origin.x + dir.x * block, z = origin.z + dir.z * block, sf = surfaceAt(x, z), y = sf.g + sf.snow * 0.9;
+    const hex = sf.snow > 0.08 ? 0xf2f5fa : saltK(x, z) > 0.4 ? 0xe8e2d4 : 0xb89a72;
+    setTimeout(() => { for (let k = 0; k < 7; k++) dustPuff(x + rand(-0.3, 0.3), y + 0.1, z + rand(-0.3, 0.3), rand(-0.6, 0.6), rand(-0.6, 0.6), hex, rand(0.5, 0.9)); }, Math.min(600, block / (G.mv || 800) * 1000));
+  }
 }
-function hitAnimal(a, hp, bestT, G = gun()) {
+function hitAnimal(a, hp, bestT, G = gun(), origin = null) {
     if (a.state === 'dead') return;
+    const pre = { p: a.mesh.position.clone(), r: a.mesh.rotation.clone() }, loc = hitLocal(a, hp);
     let part = classifyHit(a, hp);
     const need = a.kind === 'elk' ? 0.8 : 0.55, eff = G.power * (G.pellets ? 1 : clamp(1.15 - bestT / (G.mv * 0.9), 0.55, 1)); // bullets lose punch with range
     if (eff < need && !a.wound) part = eff < need * 0.4 ? 'leg' : 'gut'; // not enough gun: it runs off wounded
@@ -3487,6 +3580,20 @@ function hitAnimal(a, hp, bestT, G = gun()) {
     for (let k = 0; k < 4; k++) addSign(hp.x + rand(-0.6, 0.6), hp.z + rand(-0.6, 0.6), 'blood', 1.3);
     if (a.mirror) { coopHit(a, hp, bestT, G); return; }
     CAR && CAR.xp('marks', 8 + Math.min(40, bestT / 6));
+    const svg = HUNTFX.shotSVG(loc.f, loc.u, part), wasWounded = !!a.wound;
+    const card = showCard;
+    showCard = (t, l, i) => card(t, l, i, svg); // this shot's card carries the placement diagram
+    try { hitResult(); } finally { showCard = card; }
+    const killed = a.state === 'dead';
+    HUNTFX.hitMarker(hp, killed ? 'kill' : 'wound');
+    { const hx = hp.x, hz = hp.z; setTimeout(() => atPos(hx, hz, () => sfx.thud(0.7), 0.25), (bestT / (G.mv || 800) + bestT / 343) * 1000); } // the 'whop' of a hit comes back across the distance
+    const want = settings.replay === 'all' || (settings.replay === 'kills' && killed);
+    if (want && origin && bestT > 35 && !(CO && CO.active) && !S.inTruck) {
+      const post = { p: a.mesh.position.clone(), r: a.mesh.rotation.clone() };
+      HUNTFX.startReplay({ from: origin.clone(), to: hp.clone(), mesh: a.mesh, pre, post, onImpact: () => { sfx.thud(0.8); } });
+    }
+    return;
+    function hitResult() {
     if (a.wound) { killAnimal(a); herdKilled(a); a.wound.found = false; showCard('Follow-up shot', `${name} down · ${Math.round(bestT)} m`, a.buck ? 'antler' : 'hide'); sfx.jingle([392, 523, 659]); }
     else if (!W.die) {
       killAnimal(a); herdKilled(a); if (W.clean) { S.log.clean = (S.log.clean || 0) + 1; CAR && CAR.xp('marks', 15); }
@@ -3499,7 +3606,13 @@ function hitAnimal(a, hp, bestT, G = gun()) {
       showCard(W.title, `${name} · ${Math.round(bestT)} m · ${W.note}`, 'hide');
       sfx.jingle([392, 330]);
     }
+    }
   }
+// where on the animal the bullet landed, in body units (f: along the body, + is the head end; u: height)
+function hitLocal(a, p) {
+  const s = ANIM_S[a.kind], hx = Math.sin(a.mesh.rotation.y), hz = Math.cos(a.mesh.rotation.y);
+  return { f: ((p.x - a.x) * hx + (p.z - a.z) * hz) / s, u: (p.y - a.mesh.position.y) / s };
+}
 function startReload() {
   const G = gun();
   if (reloadT > 0 || magN() >= G.mag) return;
@@ -3567,6 +3680,7 @@ function interactions() {
   }
   for (const f of S.fires || []) {
     const fd = d(f.x, f.z); if (fd > 2.8) continue;
+    if (f.lit && fd < 3 && XT && !S.inTruck) out.push({ d: fd + 0.6, label: 'Play the harmonica', fn: () => XT.playTune() });
     if (!f.lit) { out.push({ d: fd, label: 'Light the fire', fn: () => lightFireAt(f) }); out.push({ d: fd + 0.3, label: 'Scatter the fire ring', fn: () => { S.fires.splice(S.fires.indexOf(f), 1); placeFireMeshes(); save(); } }); continue; }
     const raw = S.inv.venison + S.inv.fish.length;
     out.push({ d: fd, label: raw ? `Cook ${raw} raw item${raw > 1 ? 's' : ''}` : 'Warm up by the fire', fn: cook });
@@ -3575,6 +3689,7 @@ function interactions() {
   }
   if (S.camp && S.camp.fire) {
     const fd = d(S.camp.fire.x, S.camp.fire.z);
+    if (fd < 3 && !S.camp.unlit && XT && !S.inTruck) out.push({ d: fd + 0.6, label: 'Play the harmonica', fn: () => XT.playTune() });
     if (fd < 2.8 && S.camp.unlit) out.push({ d: fd, label: 'Light the campfire', fn: lightFire });
     else if (fd < 2.8) { const raw = S.inv.venison + S.inv.fish.length; out.push({ d: fd, label: raw ? `Cook ${raw} raw item${raw > 1 ? 's' : ''}` : 'Warm up by the fire', fn: cook }); }
     const tdd = d(S.camp.tent.x, S.camp.tent.z);
@@ -3881,7 +3996,7 @@ function panFor(metal, rich) {
   });
 }
 function lightFire() {
-  MG.run('fire', { wet: (wx.k > 0.3 && !wx.snowy) ? wx.k : Math.min(1, S.soaked || 0) }).then(r => { if (r.ok && S.camp) { S.camp.unlit = false; toast('The fire is crackling. Cook here, warm up, and sleep in the tent.'); save(); } });
+  MG.run('fire', { wet: (wx.k > 0.3 && !wx.snowy) ? wx.k : Math.min(1, S.soaked || 0) }).then(r => { if (r.ok && S.camp) { S.camp.unlit = false; if (XT) S.xt.fires++; toast('The fire is crackling. Cook here, warm up, and sleep in the tent.'); save(); } });
 }
 function tyreGame() {
   const c = cfg(); if ((c.spares ?? spareMax()) <= 0) { changeTyre(); return; }
@@ -4006,8 +4121,8 @@ function updateWeather(dt) {
     snowGeo.attributes.position.needsUpdate = true;
   }
   wx.flash = Math.max(0, wx.flash - dt * 3);
-  if (W.type === 'storm' && wx.k > 0.6 && Math.random() < dt * 0.09) { wx.flash = 1; wx.thunder = rand(0.4, 2.2); if (HAZ) HAZ.lightning(); }
-  if (wx.thunder > 0) { wx.thunder -= dt; if (wx.thunder <= 0) sfx.thunder(); }
+  if (W.type === 'storm' && wx.k > 0.6 && Math.random() < dt * 0.09) { wx.flash = 1; wx.thunder = rand(0.3, 6); wx.thunder0 = wx.thunder; if (HAZ) HAZ.lightning(); } // sound arrives ~3 s per km
+  if (wx.thunder > 0) { wx.thunder -= dt; if (wx.thunder <= 0) sfx.thunder(clamp(1 - (wx.thunder0 - 0.3) / 4, 0, 1)); }
   sky.lerp(tmpC.setHex(dayK > 0.5 ? 0x6a7480 : 0x1a2028), wx.c * 0.65); scene.fog.color.copy(sky);
   // weather in the grade: overcast flattens and greys, storms close the distance in
   GP.haze.copy(sky); GP.hazeK += 0.006 * wx.k + 0.002 * wx.c; GP.sat *= 1 - 0.28 * wx.c; GP.contrast *= 1 - 0.06 * wx.c; GP.shaft *= 1 - wx.c; GP.bloom *= 1 - 0.3 * wx.c;
@@ -4417,22 +4532,24 @@ function renderPanel() {
   } else if (panelTab === 'trade') {
     // sell one item, one kind, or everything: each fish is listed on its own by weight
     const fishV = f => Math.round(f.kg * PRICES.fishKg);
-    const kinds = [['hides', 'Hides & pelts', PRICES.hide], ['antlers', 'Antlers & horns', PRICES.antler], ['venison', 'Raw meat', PRICES.meat], ['cookedVenison', 'Game steaks', 30], ['cookedFish', 'Cooked fish', 18], ['gold', 'Silver nuggets', PRICES.silver]];
-    const total = kinds.reduce((a, [k, , p]) => a + (inv[k] || 0) * p, 0) + inv.fish.reduce((a, f) => a + fishV(f), 0);
+    const kinds = [['hides', 'Hides & pelts', PRICES.hide], ['antlers', 'Antlers & horns', PRICES.antler], ['venison', 'Raw meat', PRICES.meat], ['cookedVenison', 'Game steaks', 30], ['cookedFish', 'Cooked fish', 18], ['gold', 'Silver nuggets', PRICES.silver], ['sheds', 'Shed antlers', 55]];
+    const rockV = XT ? XT.rocksValue() : 0, rockN = XT ? XT.rocksN() : 0;
+    const total = kinds.reduce((a, [k, , p]) => a + (inv[k] || 0) * p, 0) + inv.fish.reduce((a, f) => a + fishV(f), 0) + rockV;
     const row = (k, name, p) => inv[k] ? `<tr class="sellrow"><td>${name}</td><td>${inv[k]}</td><td>${money(p)}</td><td><button class="btn" data-s1="${k}">Sell 1</button>${inv[k] > 1 ? `<button class="btn" data-sa="${k}">All · ${money(p * inv[k])}</button>` : ''}</td></tr>` : '';
     const fishRows = inv.fish.map((f, i) => `<tr class="sellrow"><td>${esc((FISH.find(x => x.id === f.sp) || { name: 'Fish' }).name)}</td><td>${f.kg.toFixed(1)} kg</td><td>${money(fishV(f))}</td><td><button class="btn" data-sf="${i}">Sell</button></td></tr>`).join('');
-    const rows = kinds.map(([k, n, p]) => row(k, n, p)).join('') + fishRows;
+    const rows = kinds.map(([k, n, p]) => row(k, n, p)).join('') + fishRows + (rockN ? `<tr class="sellrow"><td>Rocks & fossils</td><td>${rockN}</td><td>mixed</td><td><button class="btn" id="tRocks">All · ${money(rockV)}</button></td></tr>` : '');
     body.innerHTML = `<h3>Sell</h3>${rows ? `<table><tr><th>Item</th><th>Have</th><th>Each</th><th></th></tr>${rows}</table>
       <div class="row">${inv.fish.length > 1 ? `<button class="btn" id="tFish">Sell all fish · ${money(inv.fish.reduce((a, f) => a + fishV(f), 0))}</button>` : ''}<button class="btn hot" id="tSell">Sell everything · ${money(total)}</button></div>` : '<p class="note">Nothing to sell. Hides, antlers, meat, fish and silver all fetch a price here.</p>'}
       <h3>Buy</h3><div class="row"><button class="btn" id="tAmmo">${esc(AMMO[gun().cal][2])} ×${AMMO[gun().cal][0]} · ${money(AMMO[gun().cal][1])}</button><button class="btn" id="tJerry">Jerry can · $60</button><button class="btn" id="tMeal">Hot meal · $25</button><button class="btn" id="tGuns">Gun counter…</button></div>
       <h3>Outfitter</h3><div class="row">${OUTFIT.map(o => `<button class="btn" data-out="${o.id}">${esc(o.name)} · ${money(o.price)}${o.n ? ` <small>(${o.n()})</small>` : ''}</button>`).join('')}</div>`;
-    const sold = (v, what) => { S.cash += v; sfx.cash(); toast(`Sold ${what} for ${money(v)}.`); save(); renderPanel(); };
+    const sold = (v, what) => { S.cash += v; S.log.sold = (S.log.sold || 0) + 1; sfx.cash(); toast(`Sold ${what} for ${money(v)}.`); save(); renderPanel(); };
     const P = Object.fromEntries(kinds.map(([k, n, p]) => [k, [n, p]]));
     body.querySelectorAll('[data-s1]').forEach(b => b.onclick = () => { const k = b.dataset.s1; if (!inv[k]) return; inv[k]--; sold(P[k][1], P[k][0].toLowerCase().replace(/s( &.*)?$/, '')); });
     body.querySelectorAll('[data-sa]').forEach(b => b.onclick = () => { const k = b.dataset.sa, n = inv[k]; if (!n) return; inv[k] = 0; sold(P[k][1] * n, `${n} ${P[k][0].toLowerCase()}`); });
     body.querySelectorAll('[data-sf]').forEach(b => b.onclick = () => { const f = inv.fish.splice(+b.dataset.sf, 1)[0]; if (f) sold(fishV(f), `a ${f.kg.toFixed(1)} kg ${(FISH.find(x => x.id === f.sp) || { name: 'fish' }).name.toLowerCase()}`); });
     on('tFish', () => { const v = inv.fish.reduce((a, f) => a + fishV(f), 0); inv.fish = []; sold(v, 'your fish'); });
-    on('tSell', () => { if (!total) return; for (const [k] of kinds) inv[k] = 0; inv.fish = []; sold(total, 'everything'); });
+    on('tRocks', () => { const v = XT.sellRocks(); sold(v, 'your rocks and fossils (the Logbook keeps the record)'); });
+    on('tSell', () => { if (!total) return; for (const [k] of kinds) inv[k] = 0; inv.fish = []; if (XT) XT.sellRocks(); sold(total, 'everything'); });
     const buy = (cost, fn) => { if (S.cash < cost) { toast('Not enough cash.'); return; } S.cash -= cost; fn(); sfx.cash(); renderPanel(); };
     on('tAmmo', () => { const A = AMMO[gun().cal]; buy(A[1], () => addAmmo(gun().cal, A[0])); });
     on('tJerry', () => { if (inv.jerry >= jerryCap()) { toast(`Your rig carries ${jerryCap()} cans. Tyre carriers, roof baskets and expedition kits hold more.`); return; } buy(60, () => inv.jerry++); });
@@ -4457,22 +4574,39 @@ function renderPanel() {
       <div class="row"><label for="sPix">Graphics</label><select id="sPix">${[['0', 'Smooth voxels'], ['1', 'Retro pixels: fine'], ['2', 'Retro pixels: medium'], ['3', 'Retro pixels: chunky']].map(([v, n]) => `<option value="${v}"${+v === settings.pixel ? ' selected' : ''}>${n}</option>`).join('')}</select></div>
       <div class="row"><label for="sView">View distance</label><select id="sView"><option value="0"${!settings.view ? ' selected' : ''}>Near (phones)</option><option value="1"${settings.view ? ' selected' : ''}>Far</option></select></div>
       <div class="row"><label for="sGfx">Quality</label><select id="sGfx">${[['high', 'High: ambient occlusion, full effects'], ['medium', 'Medium: film look, lighter'], ['low', 'Low: no effects (fastest)']].map(([v, n]) => `<option value="${v}"${v === settings.gfx ? ' selected' : ''}>${n}</option>`).join('')}</select></div>
+      <div class="row"><label for="sText">Text size</label><select id="sText"><option value="normal"${settings.text !== 'large' ? ' selected' : ''}>Normal</option><option value="large"${settings.text === 'large' ? ' selected' : ''}>Large: easier to read messages and prompts</option></select></div>
+      <div class="row"><label for="sBat">Battery saver</label><select id="sBat"><option value="0"${!settings.battery ? ' selected' : ''}>Off: smoothest (60 fps)</option><option value="1"${settings.battery ? ' selected' : ''}>On: 30 fps, cooler phone, longer play</option></select></div>
+      <div class="row"><label for="sRes">Resolution</label><select id="sRes"><option value="1"${settings.autoRes ? ' selected' : ''}>Auto: drops a little when busy to stay smooth</option><option value="0"${!settings.autoRes ? ' selected' : ''}>Always sharp</option></select></div>
+      <div class="row"><label for="sReplay">Shot replay</label><select id="sReplay">${[['kills', 'Clean kills (slow-motion bullet cam)'], ['all', 'Every hit on big game'], ['off', 'Off']].map(([v, n]) => `<option value="${v}"${v === settings.replay ? ' selected' : ''}>${n}</option>`).join('')}</select></div>
       <div class="row"><label for="sShadow">Shadows</label><select id="sShadow"><option value="1"${settings.shadows ? ' selected' : ''}>On</option><option value="0"${!settings.shadows ? ' selected' : ''}>Off (faster)</option></select></div>
       <div class="row"><label for="sVol">Volume</label><input id="sVol" type="range" min="0" max="1" step="0.05" value="${settings.vol}"></div>
       <div class="row"><label for="sSens">Look speed</label><input id="sSens" type="range" min="0.3" max="2.5" step="0.1" value="${settings.sens}"></div>
       <div class="row"><label for="sInv">Invert look Y</label><select id="sInv"><option value="0"${!settings.invertY ? ' selected' : ''}>Off</option><option value="1"${settings.invertY ? ' selected' : ''}>On</option></select></div>
       <h3>Save</h3><p>Progress saves on this device when you sleep, trade, pitch camp, close this menu, and every 30 seconds.</p>
+      <h3>First season guide</h3><p>${S.guide && S.guide.on ? 'The step-by-step guide is running: its current step is pinned under your stats.' : 'The step-by-step guide for your first hour is off.'}</p>
+      <div class="row"><button class="btn" id="sGuide">${S.guide && S.guide.on ? 'Skip the guide' : 'Start the guide again'}</button></div>
+      <h3>Move your save</h3><p>Take this expedition to another phone, a PC, or the other copy of the game (the claude.ai page or the Home Screen app). Photos in your album stay on this device.</p>
+      <div class="row xfer"><button class="btn" id="sExpFile">Save to a file</button><button class="btn" id="sExpCode">Copy save code</button></div>
+      <div class="row xfer"><button class="btn" id="sImpFile">Load a save file</button><button class="btn" id="sImpCode">Paste a save code</button><input id="sImpInput" type="file" accept=".json,application/json,text/plain" hidden></div>
+      <div id="sXfer" hidden><textarea id="sCode" rows="4" spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="Save code"></textarea><div class="row xfer"><button class="btn hot" id="sCodeGo">Load this save</button><button class="btn ghost" id="sCodeX">Cancel</button></div></div>
+      <p id="sXferMsg" class="note" aria-live="polite"></p>
       <div class="row"><button class="btn" id="sReset">Start a new expedition…</button><span id="sConfirm" hidden><button class="btn hot" id="sYes">Yes, erase my progress</button></span></div>`;
     const inp = (id, fn) => $(id).addEventListener('input', e => { fn(e.target.value); saveSettings(); });
     inp('sPix', v => { settings.pixel = +v; resize(); });
     inp('sCam', v => { settings.cam = v; isoCam.t = null; S.camPitch = -0.25; });
     inp('sView', v => { settings.view = +v; });
     inp('sGfx', v => { settings.gfx = v; });
+    inp('sReplay', v => { settings.replay = v; });
+    inp('sBat', v => { settings.battery = v === '1'; resize(); });
+    inp('sText', v => { settings.text = v; applyText(); });
+    inp('sRes', v => { settings.autoRes = v === '1'; PERF.scale = 1; resize(); });
     inp('sShadow', v => { settings.shadows = v === '1'; MAT.needsUpdate = true; });
     inp('sVol', v => { settings.vol = +v; if (master) master.gain.value = settings.vol; });
     inp('sSens', v => { settings.sens = +v; });
     inp('sInv', v => { settings.invertY = v === '1'; });
     $('sReset').onclick = () => { $('sConfirm').hidden = false; };
+    wireTransfer();
+    $('sGuide').onclick = () => { if (S.guide && S.guide.on) GUIDE.skip(); else { GUIDE.restart(); toast('Guide started: see the pinned step under your stats.'); } renderPanel(); };
     $('sYes').onclick = () => { resetGame(); closePanels(); };
   }
 }
@@ -4652,6 +4786,9 @@ function applyState(s) {
   S.optics = Object.assign(newState().optics, s.optics || {}); S.trophies = S.trophies || [];
   if (!s.guns) S.guns = { own: ['r3006'], cur: 'r3006', mag: { r3006: s.mag ?? 4 }, ammo: { '3006': s.ammo ?? 24 } }; // one rifle before the gun cabinet
   delete S.mag; delete S.ammo; S.fires = S.fires || [];
+  if (!s.guide) S.guide = (s.day > 1 || (s.log && ((s.log.km || 0) > 1 || (s.log.shots || 0) > 0))) ? { i: 99, on: false, done: true } : { i: 0, b: null, on: true }; // played before the guide existed: no tutorial
+  if (GUIDE) GUIDE.render(true);
+  if (XT) XT.init();
   S.gear = S.gear || {}; S.closet = S.closet || {}; S.orders = S.orders || []; if (S.earned == null) S.earned = Math.max(0, S.cash - 800); // a save from before the market: count what's in the bank
   cashSeen = S.cash;
   if (CR.root) buildCharacter(S.look);
@@ -4663,6 +4800,39 @@ function applyState(s) {
   S.p.y = groundAt(S.p.x, S.p.z);
   placeCampMeshes(); placeFireMeshes(); renderHotbar(); lastRegion = null; mapDirty = true;
 }
+// ---- moving a save between devices / the two copies of the game
+const xferName = () => `backcountry-day${S.day}-${new Date().toISOString().slice(0, 10)}.json`;
+function wireTransfer() {
+  const msg = (t, bad) => { const m = $('sXferMsg'); m.textContent = t; m.classList.toggle('bad', !!bad); };
+  const box = $('sXfer'), code = $('sCode');
+  $('sExpFile').onclick = async () => {
+    save(); const r = await shareFile(xferName(), JSON.stringify(snapshot()));
+    msg(r === 'shared' ? 'Save sent. Open it on the other device with "Load a save file".' : r === 'downloaded' ? 'Save file downloaded. Open it on the other device with "Load a save file".' : r === 'cancelled' ? '' : "This browser couldn't save a file. Use \"Copy save code\" instead.", r === 'failed');
+  };
+  $('sExpCode').onclick = async () => {
+    save(); const c = await encodeSave(snapshot());
+    if (await copyText(c)) { box.hidden = true; msg(`Save code copied (${(c.length / 1024).toFixed(0)} KB of text). Send it to yourself, then paste it on the other device.`); return; }
+    // the clipboard is blocked here: show the code so it can be selected by hand
+    box.hidden = false; code.value = c; code.readOnly = true; $('sCodeGo').hidden = true; code.focus(); code.select();
+    msg("Couldn't reach the clipboard. The code is selected above: copy it yourself.");
+  };
+  $('sImpCode').onclick = () => { box.hidden = false; code.readOnly = false; code.value = ''; $('sCodeGo').hidden = false; code.focus(); msg('Paste the code, then press "Load this save".'); };
+  $('sCodeX').onclick = () => { box.hidden = true; msg(''); };
+  $('sImpFile').onclick = () => $('sImpInput').click();
+  $('sImpInput').onchange = async e => { const f = e.target.files && e.target.files[0]; e.target.value = ''; if (f) importSave(await f.text(), msg); };
+  $('sCodeGo').onclick = () => importSave(code.value, msg);
+}
+async function importSave(text, msg) {
+  let obj; try { obj = await decodeSave(text); } catch (e) { msg(e.message, true); return; }
+  const cur = loadSave(), what = `Day ${obj.day} · ${money(obj.cash ?? 0)}`;
+  if (cur && !confirmImport.armed) { confirmImport.armed = true; msg(`This replaces your save here (Day ${S.day} · ${money(S.cash)}) with ${what}. Press load again to confirm.`, true); setTimeout(() => { confirmImport.armed = false; }, 20000); return; }
+  confirmImport.armed = false;
+  applyState(obj); save();
+  $('sXfer').hidden = true; msg(`Loaded ${what}.`);
+  $('bContinue').hidden = false; $('bContSub').textContent = what;
+  toast(`Save loaded: ${what}.`);
+}
+const confirmImport = { armed: false };
 function resetGame() { try { localStorage.removeItem(SAVE_KEY); } catch (e) {} applyState(newState()); toast('A fresh expedition begins at the Juniper Basin ranger station.'); }
 
 // ============================================================ main loop
@@ -4989,6 +5159,10 @@ function navTick(dt) {
 }
 function tick(now) {
   requestAnimationFrame(tick);
+  const cap = frameCap();
+  if (cap && now - PERF.lastDraw < 1000 / cap - 4) return; // skip this vsync: saves battery and heat
+  perfTrack(now - PERF.lastDraw, cap); PERF.lastDraw = now;
+  if (settings.battery && playing) { renderer.shadowMap.autoUpdate = false; if (++PERF.shadowSkip % 2 === 0) renderer.shadowMap.needsUpdate = true; } else renderer.shadowMap.autoUpdate = true;
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
   navTick(dt);
   if (!CR.root) return;
@@ -5006,10 +5180,13 @@ function tick(now) {
     present();
     return;
   }
+  if (HUNTFX.replay) { // slow-motion bullet cam owns the frame (real time, so it is never longer than ~3 s)
+    if (HUNTFX.replayTick(now, navigator.getGamepads ? navigator.getGamepads() : null)) { updateSky(camera.position); present(); return; }
+  }
   pollInput(dt);
   const P = I.P;
   if (PH && PH.on) { PH.update(dt, Object.assign({ k: c => keys.has(c) }, I)); updateSky(new THREE.Vector3(S.p.x, S.p.y, S.p.z)); updateWater(0); present(); return; }
-  if (PHN && PHN.on) { if (P.esc || P.phone) PHN.close(); else PHN.status(); present(); return; }
+  if (PHN && PHN.on) { if (P.esc || P.phone) PHN.close(); else PHN.status(); if (GUIDE) GUIDE.update(dt); if (XT) XT.update(dt, false); present(); return; }
   if (panelOpen()) {
     if (P.esc || (P.journal && !$('panel').hidden) || (P.map && !$('bigmap').hidden)) closePanels();
     else if (P.map) { $('panel').hidden = true; openMap(); }
@@ -5067,7 +5244,8 @@ function tick(now) {
   if (!S.inTruck) updatePlayer(dt); else player.visible = false;
   updateCamera(dt);
   updateFishing(dt);
-  updateAnimals(dt); updateSign(dt);
+  updateAnimals(dt); updateSign(dt); if (GUIDE) GUIDE.update(dt); if (XT) XT.update(dt, true);
+  if (P.radio && XT) { if (S.inTruck) XT.radioToggle(); else toast('The radio is in the rig.'); }
   if (S.stink > 0) S.stink = Math.max(0, S.stink - dt * (swimming || inSpringNow() ? 30 : 1));
   if (FA) FA.update(dt, { x: S.p.x, z: S.p.z, inTruck: S.inTruck, speed: S.inTruck ? Math.abs(VR.vf) : 0, sprint: I.sprint && !!(I.mx || I.my), aim: I.aim, onTower: S.onTower, moving: !!(I.mx || I.my) && !S.inTruck, face: S.p.face, spray: (S.look.extra === 'spray') || (S.inv.spray > 0), stink: S.stink || 0, senseK: (S.inTruck ? 1 : GEARO.sense) * (CAR ? CAR.mods.sense * (I.sprint && CAR.mods.quietRun ? 0.67 : 1) * (DOGS && DOGS.a && S.dog && S.dog.cmd !== 'stay' ? 1.1 : 1) : 1), yell: yellT > 0, sprayNow: sprayNowT > 0, alone: !(CO && CO.peers.size) && !(DOGS && DOGS.a), hurt: !!(S.body && (S.body.hp < 45 || S.body.inj.some(i => i.type === 'cut' && !i.treated))), torch: !!S.torch && !S.inTruck, torchHits });
   newTick(dt);
@@ -5162,7 +5340,16 @@ function tick(now) {
     const windK = (0.015 + (S.onTower ? 0.05 : 0) + Math.min(0.05, Math.max(0, S.p.y) / 700) + wx.k * 0.04) * (fxBiome < -0.25 ? 1.25 : 1) * (S.inTruck ? 0.6 : 1);
     wind.g.gain.value = windK * (0.5 + gust);
     wind.f.frequency.value = 260 + gust * 500 + wx.k * 300;
-    waterNode.g.gain.value = lerp(waterNode.g.gain.value, nearWater && !S.inTruck ? 0.03 : 0, Math.min(1, dt));
+    waterNode.g.gain.value = lerp(waterNode.g.gain.value, nearWater ? 0.03 : 0, Math.min(1, dt));
+    // cab and tent muffle the outdoors; rain drums on the roof instead
+    const indoor = S.inTruck ? 1 : (S.sleeping || (HOME && HOME.inside)) ? 0.8 : 0;
+    ambBus.frequency.value = fin(lerp(ambBus.frequency.value, indoor ? 700 : 18000, 1 - Math.exp(-dt * 5)), 18000);
+    roofNode.g.gain.value = fin(lerp(roofNode.g.gain.value, indoor && !wx.snowy ? wx.k * 0.06 : 0, Math.min(1, dt * 2)));
+    roofNode.f.frequency.value = S.inTruck ? 380 : 620;
+    // trees hiss in the wind; the high country roars
+    leafNode.g.gain.value = fin(lerp(leafNode.g.gain.value, treeNear * (0.004 + gust * 0.01) * (0.5 + ((S.wind && S.wind.spd) || 2) * 0.1), Math.min(1, dt)));
+    alpNode.g.gain.value = fin(lerp(alpNode.g.gain.value, (fxBiome < -0.25 ? 0.025 : 0) * (0.4 + gust) + Math.min(0.03, Math.max(0, S.p.y - 120) / 3000), Math.min(1, dt)));
+    echoCT -= dt; if (echoCT <= 0) { echoCT = 2; echoC = fin(echoK(), 0.4); }
     ambT -= dt;
     if (ambT <= 0) {
       const dawn = Math.exp(-(((S.time - 6.8) / 1.2) ** 2)), dusk = Math.exp(-(((S.time - 18.6) / 0.9) ** 2));
@@ -5170,6 +5357,12 @@ function tick(now) {
       const a = Math.random() * 6.283, d = rand(25, 120), x = S.p.x + Math.cos(a) * d, z = S.p.z + Math.sin(a) * d;
       if (dayK > 0.6 && !S.inTruck && wx.k < 0.6) atPos(x, z, sfx.chirp, 0.1);
       else if (dayK < 0.3) { if (Math.random() < 0.08) atPos(x, z, sfx.owl, 0.4); else if (Math.random() < 0.05) atPos(S.p.x + Math.cos(a) * 300, S.p.z + Math.sin(a) * 300, sfx.coyote, 0.7); else sfx.cricket(); }
+      // the region's own voices
+      const r2 = Math.random();
+      if (fxBiome > 0.27) { if (dayK > 0.5 && r2 < 0.25) atPos(x, z, VOICE.raven, 0.3); else if ((dawn > 0.3 || dusk > 0.3) && r2 < 0.5) atPos(x, z, VOICE.wren, 0.5 + echoC * 0.3); else if (echoC > 0.6 && r2 < 0.04) atPos(x, z, VOICE.rockfall, 0.6); }
+      else if (fxBiome < -0.25) { if (dayK > 0.4 && r2 < 0.2 && surfaceAt(S.p.x, S.p.z).snow < 0.3) atPos(x, z, VOICE.pika, 0.2); else if (treeNear > 0.3 && gust > 0.6 && r2 < 0.35) atPos(x, z, VOICE.creak, 0.1); }
+      else if (treeNear > 0.3 && dayK > 0.5 && r2 < 0.18) atPos(x, z, VOICE.woodpecker, 0.25);
+      if (nearWater && r2 > 0.6) atPos(S.p.x + Math.cos(a) * 8, S.p.z + Math.sin(a) * 8, VOICE.lap, 0.05);
       // bulls bugle from across the meadow
       if (Math.random() < 0.12) { const bull = animals.find(b => b.kind === 'elk' && b.buck && b.state !== 'dead' && !b.wound); if (bull && Math.hypot(bull.x - S.p.x, bull.z - S.p.z) > 25) atPos(bull.x, bull.z, sfx.bugle, 0.5); }
     }
@@ -5288,7 +5481,7 @@ function updateWindHUD(dt) {
   else if (!out.length) out.push(`${curZoom(mode)}× · ${keyName('sprint')} to steady`);
   ru.textContent = out.join(' · ');
 }
-let fxScan = 0, nearAspen = false, nearWater = false, nearFlowers = 0, fxBiome = 0;
+let fxScan = 0, nearAspen = false, nearWater = false, nearFlowers = 0, fxBiome = 0, treeNear = 0;
 function spawnFly(f, px, pz, far) {
   const a = Math.random() * 6.283, d = far ? rand(18, 30) : rand(3, 26);
   let x = px + Math.cos(a) * d, z = pz + Math.sin(a) * d;
@@ -5321,6 +5514,7 @@ function worldFx(dt, title) {
     const c = chunks.get(ck(Math.floor(px / CH), Math.floor(pz / CH)));
     if (c) {
       for (const t of c.trees) if (t.t.startsWith('aspen_gold') && Math.abs(t.x - px) < 16 && Math.abs(t.z - pz) < 16) { nearAspen = true; break; }
+      let tn = 0; for (const t of c.trees) if (Math.abs(t.x - px) < 20 && Math.abs(t.z - pz) < 20) tn++; treeNear = Math.min(1, tn / 12);
       for (const o of c.clutter) if (o.t.startsWith('fl_') && Math.abs(o.x - px) < 14 && Math.abs(o.z - pz) < 14) nearFlowers++;
     }
     for (let k = 0; k < 12 && !nearWater; k++) { const a = k / 12 * 6.283; if (groundAt(px + Math.cos(a) * 14, pz + Math.sin(a) * 14) < WATER) nearWater = true; }
@@ -5703,6 +5897,18 @@ function openWorld(mode) {
   drawWorld(); renderWorldInfo();
 }
 function closeWorld() { $('world').hidden = true; worldMode = null; }
+function applyText() { document.body.classList.toggle('bigtext', settings.text === 'large'); placeToasts(); }
+// roadside assistance: the tow truck drops your rig outside the nearest outpost
+function towTo(A) {
+  const f = $('fade'); f.textContent = 'Waiting for the tow truck…'; f.classList.add('on'); pauseGuard = true;
+  setTimeout(() => {
+    S.inTruck = false; dismountAll(); if (VR.winch) endWinch(false);
+    S.time += 1.5; if (S.time >= 24) { S.time -= 24; S.day++; }
+    const x = A.x + 6, z = A.z + 6; S.p.x = x - 3; S.p.z = z + 2; streamChunks(S.p.x, S.p.z, true); S.p.y = groundAt(S.p.x, S.p.z);
+    buildRig(); Object.assign(S.veh, { x, z, h: 0 }); VR.vf = VR.vl = 0; isoCam.t = null; save();
+    setTimeout(() => { f.classList.remove('on'); pauseGuard = false; }, 400);
+  }, 1200);
+}
 function travelTo(R, at) {
   const t = travelInfo(R), start = worldMode === 'start'; if (at) t.dest = at;
   if (!start) { S.cash -= t.cost; S.time += t.hours; while (S.time >= 24) { S.time -= 24; S.day++; } S.hunger = Math.max(5, S.hunger - t.hours * 3); }
@@ -5729,7 +5935,8 @@ $('wClose').addEventListener('click', closeWorld);
 
 // ============================================================ Increment 16: career, survival, predators, dogs, seasons,
 // trophy lodge, photo mode and trail cameras, co-op. The systems live in their own modules; this is the glue.
-let CAR = null, SV = null, DOGS = null, PH = null, CO = null, PHN = null;
+let CAR = null, SV = null, DOGS = null, PH = null, CO = null, PHN = null, GUIDE = null, XT = null;
+const dirName = (x, z) => { const deg = (Math.atan2(x - S.p.x, -(z - S.p.z)) * 180 / Math.PI + 360) % 360; return ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'][Math.round(deg / 45) % 8]; };
 let seasonNow = seasonMix(1), SEASON_GOLD = 0.05, SEASON_SNOW = 0, ICE = 0, seasonKey = '';
 let yellT = 0, sprayNowT = 0, deterHintT = 0;
 const ICE_REGIONS = new Set(['wasatch', 'home', 'basin']);
@@ -5792,13 +5999,17 @@ const OUTFIT = [
   { id: 'spray', name: 'Bear spray', price: 50, fn: () => { S.inv.spray = (S.inv.spray || 0) + 1; toast(`Bear spray. ${keyName('yell')} sprays it at anything within 9 m, or yells at what's further away.`); }, n: () => S.inv.spray || 0 },
   { id: 'tcam', name: 'Trail camera', price: 90, fn: () => { S.inv.tcam = (S.inv.tcam || 0) + 1; toast('Trail camera: strap it up from the Album tab where game moves through.'); }, n: () => S.inv.tcam || 0, max: () => (S.inv.tcam || 0) + (S.tcams || []).length >= 4, full: 'Four trail cameras is plenty.' },
   { id: 'pbank', name: 'Phone power bank', price: 45, fn: () => S.inv.powerbank = (S.inv.powerbank || 0) + 1, n: () => S.inv.powerbank || 0 },
+  { id: 'blind', name: 'Ground blind', price: 140, fn: () => { S.inv.blind = 1; toast('Ground blind: set it up from the phone\'s Logbook, Kit tab.'); }, max: () => S.inv.blind || (S.xt && S.xt.blind), full: 'You already own a blind.' },
+  { id: 'scent', name: 'Scent killer ×3', price: 30, fn: () => { S.inv.scent = (S.inv.scent || 0) + 3; toast('Scent killer: spray down from the Logbook\'s Kit tab.'); }, n: () => S.inv.scent || 0 },
   { id: 'kibble', name: 'Dog kibble ×5', price: 15, fn: () => S.inv.kibble = (S.inv.kibble || 0) + 5, n: () => S.inv.kibble || 0 },
 ];
 // ---- legality of a herd kill (elk, deer, bighorn)
+let lastKillName = '';
 function herdKilled(a) {
   if (a.legal !== undefined || a.mirror) return;
   if (a.job) { a.legal = true; return; }
   const v = CAR.onKill(a.kind, a.buck ? 'm' : 'f', regionAt(a.x, a.z).id);
+  lastKillName = { elk: a.buck ? 'bull elk' : 'cow elk', deer: a.buck ? 'mule deer buck' : 'mule deer doe', bighorn: a.buck ? 'bighorn ram' : 'bighorn ewe' }[a.kind];
   a.legal = v.legal;
   if (FA) FA.addCarcass({ x: a.x, z: a.z, big: true });
   if (!v.legal) { showCard('Unlawful take', `${money(v.fine)} fine`, null); toast(v.msg); sfx.jingle([330, 262]); a.confiscated = true; setTimeout(() => { if (animals.includes(a)) { scene.remove(a.mesh); animals.splice(animals.indexOf(a), 1); } }, 2500); }
@@ -5812,6 +6023,7 @@ function landFish(sp, kg) {
   if (ok && TOWN) TOWN.onFish(kg);
   showCard(sp.name, `${kg.toFixed(2)} kg${rec ? ' · new personal best!' : ''}${ok ? '' : ' · confiscated'}`, 'fish');
   sfx.jingle([523, 659, 784, 1046]); lastFishAt = performance.now();
+  if (XT && ok) { XT.onCatch(sp.id, kg); setTimeout(() => toast(`Keep it, or ${keyName('interact')} to release it.`), 1600); }
   CAR.xp('angling', 12 + kg * 8);
   if (rec && (!S.fishMounts || !S.fishMounts[sp.id] || S.fishMounts[sp.id] < kg)) { (S.fishMounts || (S.fishMounts = {}))[sp.id] = kg; LODGE.dirty = true; }
   if (CO) CO.send('fish', { t: sp.name, kg });
@@ -5907,6 +6119,7 @@ function lostTargets() {
 // ============================================================ interactions added this round
 function newInteractions(out, d) {
   const p = S.p;
+  if (XT) XT.interactions(out, d);
   if (TOWN) { TOWN.interactions(out, d); HAZ.interactions(out, d); RIV.interactions(out, d); HOR.interactions(out, d); LAND.interactions(out, d);
     const of = TOWN.lots && TOWN.lots.office; if (of && d(of.door.x, of.door.z) < 3.2) out.push({ d: 0.5, label: 'Go into the land office', fn: () => TOWN.isOpen('office') ? LAND.office() : DLG.open({ title: 'Land office', icon: '🔒', html: `<p>Closed. ${TOWN.hoursText('office')}</p>`, actions: [{ label: 'OK' }] }) }); }
   // the hiker
@@ -6115,7 +6328,7 @@ function photoMeta(cam) {
   const c = cal(S.day), R = regionAt(S.p.x, S.p.z), v = new THREE.Vector3();
   const inFrame = (x, y, z) => { v.set(x, y, z).project(cam); return v.z < 1 && Math.abs(v.x) < 1 && Math.abs(v.y) < 1 && lineOfSight(x, y, z, cam.position); };
   return { day: S.day, date: `${c.mon} ${c.dom}, yr ${c.year} · ${String(Math.floor(S.time)).padStart(2, '0')}:${String(Math.floor(S.time % 1 * 60)).padStart(2, '0')}`, region: R.id, regionName: R.name, night: dayK < 0.3,
-    snow: wx.snowy && wx.k > 0.3, fish: performance.now() - lastFishAt < 60000, golden: (S.time > 17.3 && S.time < 20.2) || (S.time > 5.4 && S.time < 7.6),
+    snow: wx.snowy && wx.k > 0.3, fish: performance.now() - lastFishAt < 60000, golden: (S.time > 17.3 && S.time < 20.2) || (S.time > 5.4 && S.time < 7.6), ...(XT ? XT.photoFlags(cam) : {}),
     rig: !!(rig && inFrame(S.veh.x, rig.root.position.y + 1, S.veh.z)), dog: !!(DOGS && DOGS.a && inFrame(DOGS.a.x, DOGS.a.y + 0.4, DOGS.a.z)) };
 }
 // ============================================================ co-op: other rangers in the world
@@ -6223,6 +6436,7 @@ function allMarkers() {
   if (CO && CO.active) for (const q of CO.peers.values()) if (q.s && q.s.region === regionAt(S.p.x, S.p.z).id) out.push({ x: q.s.inTruck ? q.s.vx : q.s.x, z: q.s.inTruck ? q.s.vz : q.s.z, c: '#5ad0ff', label: q.name, peer: true });
   for (const c of S.tcams || []) if (c.region === regionAt(S.p.x, S.p.z).id) out.push({ x: c.x, z: c.z, c: '#a0e070', label: 'Trail camera', small: true });
   if (TOWN && TOWN.built) out.push(...TOWN.markers(), ...HAZ.markers(), ...RIV.markers(), ...HOR.markers(), ...LAND.markers());
+  const gm = GUIDE && GUIDE.marker(); if (gm && regionAt(gm.x, gm.z).id === regionAt(S.p.x, S.p.z).id) out.push(gm);
   const wp = S.phone && S.phone.wp; if (wp && wp.region === regionAt(S.p.x, S.p.z).id) { if (Math.hypot(wp.x - S.p.x, wp.z - S.p.z) < 8 && !S.inTruck) { S.phone.wp = null; toast('You reached your waypoint.'); sfx.jingle([659, 880]); } else out.push({ x: wp.x, z: wp.z, c: '#ff4fd8', label: wp.label || 'Waypoint', wp: true }); }
   return out;
 }
@@ -6355,7 +6569,22 @@ function phoneSighting(rid) {
   return { name: o.sp.name, n: g[0] + Math.floor(Math.random() * (g[1] - g[0] + 1)), hr: [6, 7, 8, 17, 18, 19][Math.random() * 6 | 0], place: places.length ? places[Math.random() * places.length | 0].name : null };
 }
 function makePhone() {
-  PHN = new Phone({ S: () => S, CAR: () => CAR, PH: () => PH, toast, card: showCard, jingle: a => sfx.jingle(a), click: () => sfx.click(), cashSfx: () => sfx.cash(), key: k => keyName(k),
+  window.__xt = () => XT;
+  GUIDE = new Guide({ S: () => S, area, PHN: () => PHN, CAR: () => CAR, aimState: () => aimState(), toast, card: (...a) => showCard(...a), jingle: a => sfx.jingle(a), save, key: k => keyName(k), $, place: () => placeToasts(), dirName });
+  $('obj').onclick = () => { if (PHN) PHN.open('quests'); };
+  XT = new Extras({ THREE, scene, camera, S: () => S, groundAt, regionAt, regions: () => REGIONS, WATER, area,
+    regionName: id => (REGIONS.find(r => r.id === (id || regionAt(S.p.x, S.p.z).id)) || {}).name || '', lastKill: () => lastKillName,
+    fishName: id => (FISH.find(f => f.id === id) || { name: 'fish' }).name, card: (...a) => showCard(...a), toast, jingle: a => sfx.jingle(a), click: () => sfx.click(),
+    xp: (k, n) => CAR && CAR.xp(k, n), save, key: k => keyName(k), dayK: () => dayK, wx: () => wx, sunDir: () => skyU.uSun.value, moonK: () => 1 - Math.abs(Math.floor(S.day / 1.5) % 8 - 4) / 4,
+    AC: () => AC, dest: () => master, noiseBuf: () => noiseBuf, tone: (...a) => tone(...a), noise: (...a) => noiseHit(...a), atPos, splash: () => sfx.splash(),
+    signal: () => phoneSignal(), garages: rid => AREAS.filter(A => A.region === rid && A.kind === 'outpost').map(A => ({ x: A.door ? A.door.x : A.x, z: A.door ? A.door.z : A.z, name: A.name })),
+    towTo, fuel: () => { const c = cfg(); return c && rig ? { get fuel() { return c.fuel; }, set fuel(v) { c.fuel = v; }, tank: rig.spec.tank } : null; },
+    dogNear: () => !!(S.dog && DOGS && DOGS.a && Math.hypot(DOGS.a.x - S.p.x, DOGS.a.z - S.p.z) < 20), howl: () => DOGS && DOGS.a && DOGS.bark('bay'), coyote: () => atPos(S.p.x + 250, S.p.z - 180, sfx.coyote, 0.7),
+    warm: n => { S.warmth = Math.min(100, S.warmth + n); }, indoors: () => !!(HOME && HOME.inside),
+    weather: () => { const w = phoneWeather(), o = w.outlook[0]; return { name: w.name, temp: w.temp, wind: `${w.windDir} ${Math.round(w.wind * 3.6)} km/h`, next: `Tomorrow, ${o.name.toLowerCase()}, high of ${Math.round(o.hi)}.` }; } });
+  if (S) XT.init();
+  XT.buildRange(area('hq').door || area('hq'));
+  PHN = new Phone({ XT: () => XT, GUIDE: () => GUIDE, S: () => S, CAR: () => CAR, PH: () => PH, toast, card: showCard, jingle: a => sfx.jingle(a), click: () => sfx.click(), cashSfx: () => sfx.cash(), key: k => keyName(k),
     region: () => regionAt(S.p.x, S.p.z).id, regionName: id => (REGIONS.find(r => r.id === id) || {}).name || '', signal: phoneSignal, charging: phoneCharging, daySeconds: () => DAY_SECONDS,
     torchFromPhone: () => false, toggleTorch: () => { if (S.inTruck) { toast('Use the rig\'s lights.'); return; } S.torch = !S.torch; sfx.click(); },
     hudBadge: () => $('phBadge'), markers: allMarkers, places: () => AREAS.filter(A => A.region === regionAt(S.p.x, S.p.z).id && (S.found[A.id] || A.kind === 'outpost' || A.kind === 'home') && A.kind !== 'cache').map(A => ({ x: A.door ? A.door.x : A.x, z: A.door ? A.door.z : A.z, name: A.name, kind: A.kind })),
@@ -6643,11 +6872,16 @@ $('pworld').addEventListener('click', () => openWorld());
 $('mworld').addEventListener('click', e => { e.stopPropagation(); openWorld(); });
 $('bFull').addEventListener('click', () => { const el = document.documentElement; try { const p = (el.requestFullscreen || el.webkitRequestFullscreen).call(el); if (p && p.catch) p.catch(() => toast('Fullscreen is not available here.')); } catch (e) {} });
 addEventListener('beforeunload', () => { if (playing) save(); });
-document.addEventListener('visibilitychange', () => { if (document.hidden && playing) save(); });
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden && playing) save();
+  // stop the sound engine while the game is in the background (the screen is off or another app is open)
+  if (AC) { if (document.hidden) AC.suspend().catch(() => {}); else AC.resume().catch(() => {}); }
+  PERF.lastDraw = 0; last = performance.now();
+});
 
 const hot = window.claude?.hot;
 hot?.snapshot?.(() => ({ S: snapshot(), playing }));
 if (hot?.ready) hot.ready(boot); else boot(hot?.data ?? {});
-window.__bc = { gear: () => GEARO, TRACK, driveT, eng: () => eng, GP, cam: d => { camDbg = d; }, pitch: v => { S.isoPitch = v; }, look: o => { Object.assign(S.look, o); buildCharacter(S.look); renderCreator(); }, crView: a => { if (creator) { creator.yaw = S.camYaw + a; crYaw.v = creator.yaw; } }, tp: (x, z) => { S.p.x = x; S.p.z = z; S.p.y = groundAt(x, z); streamChunks(x, z, true); }, setFlood: v => { flood = v; }, swim: () => swimming, forest, clutterAt, roadAt, ROADS, snowStatic, cellBiome, INST, sceneryAt, S: () => S, M, AREAS, REGIONS, groundAt, surfaceAt, animals, chunks, wx, biome, VR, DEF, rig: () => rig, cfg, buildRig, regionAt, hitAnimal, puncture, decals, sfx, audioInit, AC: () => AC, openShop, closeShop, shopSetCat, shopPick, shopBuy, shopColor, shopRig, shop, HOME, homeTrophies, homeParked, interactions: () => interactions().map(o => o.label), toggleView, aimState, OPTICS, fp: () => fpView, I, ragdoll: (x, y, z, sx, sy, sz) => ragdoll(new THREE.Vector3(x, y, z), new THREE.Vector3(sx || 0, sy || 0, sz || 0)), ragOn, HUMAN: () => HUMAN, CL, findCliff, startClimb, cliffAhead, climbFall, startRappel, bungee, dropAhead, travel: id => { S.cash += 1000; travelTo(REGIONS.find(r => r.id === id)); }, MG: () => MG, FA: () => FA, FSP, camera, buildFire, GUNS, shoot, equip: id => { if (!S.guns.own.includes(id)) S.guns.own.push(id); equipGun(id, true); }, renderer, scene, heavy: () => { const out = {}; scene.traverseVisible(o => { if (!o.isMesh && !o.isInstancedMesh) return; const g = o.geometry, t = (g.index ? g.index.count : g.attributes.position.count) / 3 * (o.isInstancedMesh ? o.count : 1), k = o.name || (o.isInstancedMesh ? 'inst' : o.isSkinnedMesh ? 'skinned' : 'mesh') + ':' + (o.parent && o.parent.name || ''); out[k] = (out[k] || 0) + t; }); return Object.entries(out).sort((a, b) => b[1] - a[1]).slice(0, 14).map(([k, v]) => k + ' ' + Math.round(v / 1000) + 'k'); }, INSTN: () => Object.fromEntries(Object.entries(INST).filter(([k, v]) => v.count).map(([k, v]) => [k, v.count])), addMesh: (k, x, z, s) => { const m = new THREE.Mesh(M[k], MAT); m.scale.setScalar(s || 1); m.position.set(x, groundAt(x, z), z); scene.add(m); return m.uuid; }, harvestFauna, fishFight, panFor, lightFire, tyreGame, misfireGame, gameCall: () => gameCall(callFor()),
+window.__bc = { gear: () => GEARO, perf: () => PERF, settings, V3: (x, y, z) => new THREE.Vector3(x, y, z), HUNTFX, TRACK, driveT, eng: () => eng, GP, cam: d => { camDbg = d; }, pitch: v => { S.isoPitch = v; }, look: o => { Object.assign(S.look, o); buildCharacter(S.look); renderCreator(); }, crView: a => { if (creator) { creator.yaw = S.camYaw + a; crYaw.v = creator.yaw; } }, tp: (x, z) => { S.p.x = x; S.p.z = z; S.p.y = groundAt(x, z); streamChunks(x, z, true); }, setFlood: v => { flood = v; }, swim: () => swimming, forest, clutterAt, roadAt, ROADS, snowStatic, cellBiome, INST, sceneryAt, S: () => S, M, AREAS, REGIONS, groundAt, surfaceAt, animals, chunks, wx, biome, VR, DEF, rig: () => rig, cfg, buildRig, regionAt, hitAnimal, puncture, decals, sfx, audioInit, AC: () => AC, openShop, closeShop, shopSetCat, shopPick, shopBuy, shopColor, shopRig, shop, HOME, homeTrophies, homeParked, interactions: () => interactions().map(o => o.label), toggleView, aimState, OPTICS, fp: () => fpView, I, ragdoll: (x, y, z, sx, sy, sz) => ragdoll(new THREE.Vector3(x, y, z), new THREE.Vector3(sx || 0, sy || 0, sz || 0)), ragOn, HUMAN: () => HUMAN, CL, findCliff, startClimb, cliffAhead, climbFall, startRappel, bungee, dropAhead, travel: id => { S.cash += 1000; travelTo(REGIONS.find(r => r.id === id)); }, MG: () => MG, FA: () => FA, FSP, camera, buildFire, GUNS, shoot, equip: id => { if (!S.guns.own.includes(id)) S.guns.own.push(id); equipGun(id, true); }, renderer, scene, heavy: () => { const out = {}; scene.traverseVisible(o => { if (!o.isMesh && !o.isInstancedMesh) return; const g = o.geometry, t = (g.index ? g.index.count : g.attributes.position.count) / 3 * (o.isInstancedMesh ? o.count : 1), k = o.name || (o.isInstancedMesh ? 'inst' : o.isSkinnedMesh ? 'skinned' : 'mesh') + ':' + (o.parent && o.parent.name || ''); out[k] = (out[k] || 0) + t; }); return Object.entries(out).sort((a, b) => b[1] - a[1]).slice(0, 14).map(([k, v]) => k + ' ' + Math.round(v / 1000) + 'k'); }, INSTN: () => Object.fromEntries(Object.entries(INST).filter(([k, v]) => v.count).map(([k, v]) => [k, v.count])), addMesh: (k, x, z, s) => { const m = new THREE.Mesh(M[k], MAT); m.scale.setScalar(s || 1); m.position.set(x, groundAt(x, z), z); scene.add(m); return m.uuid; }, harvestFauna, fishFight, panFor, lightFire, tyreGame, misfireGame, gameCall: () => gameCall(callFor()),
   CAR: () => CAR, SV: () => SV, DOGS: () => DOGS, PH: () => PH, CO: () => CO, LODGE, KENNEL, iceAt, cal, seasonW, homeExtras, buildLodge, newTick: () => 0, setDay: d => { S.day = d; updateSeason(0); }, stageCapture, grabFrame, JOBX, deter, landFish, herdIn, peerHit, PINGS, PHN: () => PHN, phoneSignal, TOWN: () => TOWN, dismountAll, HAZ: () => HAZ, RIV: () => RIV, HOR: () => HOR, LAND: () => LAND, DLG: () => DLG, spawnTrophy, passTime, area, openPanel, openMap, openWorld, closePanels, toast, showCard, showBanner, setTool, NAV: () => NAV };
 }

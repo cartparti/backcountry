@@ -32,6 +32,7 @@ const SVG = {
   light: '<path d="M8 3.5h8l-1.5 5v12h-5v-12z"/><path d="M10 12.5h4"/>',
   ranger: '<path d="M12 2.5l7.5 3v6c0 5-3.4 8.6-7.5 10-4.1-1.4-7.5-5-7.5-10v-6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/>',
   back: '<path d="M15 5l-7 7 7 7"/>',
+  log: '<path d="M6 3.5h11a1.5 1.5 0 0 1 1.5 1.5v15.5H7.5A1.5 1.5 0 0 1 6 19z"/><path d="M6 17.5a1.5 1.5 0 0 1 1.5-1.5h11"/><path d="M10 7.5h5M10 10.5h5"/>',
   shop: '<path d="M5 8.5h14l-1.2 12H6.2z"/><path d="M9 10V7a3 3 0 0 1 6 0v3"/>',
   heart: '<path d="M12 20s-7.5-4.6-7.5-10A4.4 4.4 0 0 1 12 7.4 4.4 4.4 0 0 1 19.5 10c0 5.4-7.5 10-7.5 10z"/>',
   pin: '<path d="M12 21.5s6.5-6.6 6.5-11.5a6.5 6.5 0 0 0-13 0c0 4.9 6.5 11.5 6.5 11.5z"/><circle cx="12" cy="10" r="2.3"/>',
@@ -146,6 +147,7 @@ export class Phone {
   badge(app) {
     const P = this.P, E = this.E;
     if (app === 'msgs') return P.unread;
+    if (app === 'log') { const X = E.XT && E.XT(), S = E.S(); return X && S.xt && S.xt.daily ? S.xt.daily.list.filter(i => !i.done).length : 0; }
     if (app === 'feed') return P.posts.filter(p => p.newLikes).length;
     if (app === 'quests') return E.CAR().C.jobs.length;
     if (app === 'tags') { const C = E.CAR().C, y = cal(E.S().day).year; return C.tags.filter(t => t.year === y && t.pending).length; }
@@ -161,8 +163,10 @@ export class Phone {
     return `<div class="ph-wall"></div><div class="ph-widget">${this.widget()}</div>
       <div class="ph-grid">${APPS.map(([id, n, c1, c2]) => `<button class="ph-app" data-go="${id}"><i style="background:linear-gradient(160deg,${c1},${c2})">${ic(id)}<em data-badge="${id}" ${this.badge(id) ? '' : 'hidden'}>${this.badge(id) || ''}</em></i><span>${n}</span></button>`).join('')}</div>
       ${last ? `<button class="ph-card" data-go="feed"><img src="${last.url && last.url.startsWith('data:image/') ? last.url : ''}" alt=""><div><b>${esc(last.title)}</b><small>${ic('heart', 'hs')} ${kfmt(last.likes)} · ${kfmt(P.followers)} followers</small></div></button>` : `<p class="ph-tip">Tip: take a photo with ${esc(this.E.key('photo'))}, then post it on Trailfeed for rep and money.</p>`}
-      <div class="ph-dock"><button class="ph-app sm" data-go="shop" aria-label="Trailhead store"><i style="background:linear-gradient(160deg,#f0a040,#c0581a)">${ic('shop')}</i></button><button class="ph-app sm" data-go="light" aria-label="Flashlight"><i style="background:${this.E.S().torch ? 'linear-gradient(160deg,#ffe58a,#e0a020)' : 'linear-gradient(160deg,#4a4a52,#2a2a30)'}">${ic('light')}</i></button></div>`;
+      <div class="ph-dock"><button class="ph-app sm" data-go="log" aria-label="Logbook"><i style="background:linear-gradient(160deg,#5aa0a0,#2a6a70)">${ic('log')}<em data-badge="log" ${this.badge('log') ? '' : 'hidden'}>${this.badge('log') || ''}</em></i></button><button class="ph-app sm" data-go="shop" aria-label="Trailhead store"><i style="background:linear-gradient(160deg,#f0a040,#c0581a)">${ic('shop')}</i></button><button class="ph-app sm" data-go="light" aria-label="Flashlight"><i style="background:${this.E.S().torch ? 'linear-gradient(160deg,#ffe58a,#e0a020)' : 'linear-gradient(160deg,#4a4a52,#2a2a30)'}">${ic('light')}</i></button></div>`;
   }
+  app_log() { const X = this.E.XT && this.E.XT(); return X ? X.html(this, this.sub) : ''; }
+  after_log(b) { const X = this.E.XT && this.E.XT(); if (X) X.after(this, b); }
   app_shop() { return shopHTML(this); }
   after_shop(b) { shopAfter(this, b); }
   app_light() { const S = this.E.S(); this.E.toggleTorch(); this.app = 'home'; return this.app_home(); }
@@ -251,7 +255,10 @@ export class Phone {
     const E = this.E, CAR = E.CAR(), C = CAR.C, S = E.S(), sig = this.signal(), tab = this.sub || 'active';
     let h = this.head('Quests') + `<nav class="ph-seg"><button class="${tab === 'active' ? 'on' : ''}" data-go="quests" data-sub="active">Active</button><button class="${tab === 'board' ? 'on' : ''}" data-go="quests" data-sub="board">Board</button><button class="${tab === 'photo' ? 'on' : ''}" data-go="quests" data-sub="photo">Challenges</button></nav>`;
     if (tab === 'active') {
-      if (!C.jobs.length && !C.exp) h += `<p class="ph-empty">No active jobs. Check the Board tab, or a ranger station.</p>`;
+      const GD = E.GUIDE && E.GUIDE(), gs = GD && GD.step();
+      if (gs) h += `<div class="ph-quest guide"><div class="qh"><b>First season · ${GD.G.i + 1} of ${GD.total}</b><em>+$${gs.pay}</em></div><b class="gt">${esc(gs.title)}</b><small>${esc(GD.hintText(gs))}</small>
+          <div class="qb"><button class="btn ghost" data-gskip="1">Skip the guide</button></div></div>`;
+      if (!C.jobs.length && !C.exp && !gs) h += `<p class="ph-empty">No active jobs. Check the Board tab, or a ranger station.</p>`;
       const ms = E.markers();
       for (const j of C.jobs) {
         const m = ms.find(k => k.job && k.job.id === j.id);
@@ -277,6 +284,7 @@ export class Phone {
   }
   after_quests(b) {
     const E = this.E, CAR = E.CAR();
+    const gk = b.querySelector('[data-gskip]'); if (gk) gk.onclick = () => { E.GUIDE().skip(); this.render(); };
     b.querySelectorAll('[data-nav]').forEach(x => x.onclick = () => { const m = E.markers().find(k => k.job && k.job.id === x.dataset.nav); if (m) { this.P.wp = { x: m.x, z: m.z, label: m.label, region: E.region() }; this.mapV.px = m.x; this.mapV.pz = m.z; this.go('map'); } });
     b.querySelectorAll('[data-navx]').forEach(x => x.onclick = () => { const X = CAR.C.exp, p = X && X.pts[X.i]; if (p) { this.P.wp = { x: p.x, z: p.z, label: `Checkpoint ${X.i + 1}`, region: E.region() }; this.mapV.px = p.x; this.mapV.pz = p.z; this.go('map'); } });
     b.querySelectorAll('[data-drop]').forEach(x => x.onclick = () => { CAR.drop(x.dataset.drop); this.render(); });
