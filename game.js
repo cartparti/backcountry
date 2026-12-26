@@ -1171,9 +1171,15 @@ function rebuildInstances(force) {
   // segment from the player's head to the camera, in the ground plane, for the see-through test
   const cx0 = S.inTruck && rig ? rig.root.position.x : px, cz0 = S.inTruck && rig ? rig.root.position.z : pz, cy0 = (S.inTruck && rig ? rig.root.position.y : S.p.y) + 1.2;
   const sx = camera.position.x - cx0, sz = camera.position.z - cz0, sl = sx * sx + sz * sz || 1, sy = camera.position.y - cy0, seeThru = iso() && !S.onTower && playing;
+  const low = seeThru && camera.position.y - cy0 < 2.5;   // tilted down to eye level: anything in the line of sight is left out
   const add = (o, margin) => {
     let k = o.t;
-    if (seeThru && o.hh > 2.5) {
+    if (low && o.hh > 0.6) {
+      const tt = ((o.x - cx0) * sx + (o.z - cz0) * sz) / sl, ex = cx0 + sx * clamp(tt, 0, 1) - o.x, ez = cz0 + sz * clamp(tt, 0, 1) - o.z;
+      if (tt > 0.08 && tt < 1.15 && ex * ex + ez * ez < ((TREE_CR[o.t] || 1) * o.s + 0.7) ** 2) return;
+      if (o.hh > 2.5 && (o.x - camera.position.x) ** 2 + (o.z - camera.position.z) ** 2 < ((TREE_CR[o.t] || 2.6) * o.s + 0.8) ** 2) return;   // a crown over the camera itself
+    }
+    if (seeThru && !low && o.hh > 2.5) {
       const tt = clamp(((o.x - cx0) * sx + (o.z - cz0) * sz) / sl, -0.04, 1), ex = cx0 + sx * tt - o.x, ez = cz0 + sz * tt - o.z;
       if (tt > -0.04 && ex * ex + ez * ez < ((TREE_CR[o.t] || 2.6) * o.s * 1.05 + 1.2 + (S.inTruck ? 1.5 : 0)) ** 2 && o.y + o.hh > cy0 + sy * tt - 0.5) k = o.t + '~';
     }
@@ -4276,6 +4282,7 @@ function buildCockpit(meta) {
 // Overhead chase view: a high, fixed-angle camera that trails the action and looks ahead of a moving rig.
 // Mouse / right stick / dragging spins it around; it never dips behind hills.
 const isoCam = { t: null, lead: new THREE.Vector3(), dist: 24 };
+const isoRay = new THREE.Raycaster(), isoTmp = new THREE.Vector3();
 let camDbg = 0;
 function isoCamera(dt) {
   const driving = S.inTruck && rig;
@@ -4285,33 +4292,58 @@ function isoCamera(dt) {
   isoCam.lead.lerp(leadGoal, 1 - Math.exp(-dt * 1.5));
   goal.add(isoCam.lead);
   // arriving somewhere new: start high and wide and settle in over a couple of seconds
-  if (!isoCam.t || isoCam.t.distanceTo(goal) > 40) { isoCam.t = goal.clone(); isoCam.v = new THREE.Vector3(); isoCam.intro = 1; isoCam.dist = 0; }
+  if (!isoCam.t || isoCam.t.distanceTo(goal) > 40) { isoCam.t = goal.clone(); isoCam.v = new THREE.Vector3(); isoCam.intro = 1; isoCam.dist = 0; isoCam.occ = undefined; }
   // critically damped spring: no lag-then-snap, no overshoot, the same at any frame rate
   const wN = driving ? 4.2 : 6, ex = isoCam.t.clone().sub(goal), dv = isoCam.v || (isoCam.v = new THREE.Vector3());
   const acc = ex.multiplyScalar(-wN * wN).addScaledVector(dv, -2 * wN); dv.addScaledVector(acc, Math.min(dt, 0.05)); isoCam.t.addScaledVector(dv, Math.min(dt, 0.05));
   isoCam.intro = Math.max(0, (isoCam.intro || 0) - dt * 0.55); const ease = isoCam.intro * isoCam.intro * (3 - 2 * isoCam.intro);
   const spd = driving ? Math.abs(VR.vf) : 0;
   const want = (camDbg || (driving ? 24 + CHASSIS[rig.id].cam * 0.6 + Math.min(10, spd * 0.5) : 18)) * (1 + ease * 0.9);
-  isoCam.dist = isoCam.dist ? lerp(isoCam.dist, want, 1 - Math.exp(-dt * 1.5)) : want;
-  // drag up/down (or the right stick) to tip the camera from straight overhead toward the horizon
-  S.isoPitch = clamp((S.isoPitch ?? -0.86) + I.ly * 0.8, -1.15, -0.26);
-  const pitch = S.isoPitch + kick - ease * 0.25;
-  const cp = Math.cos(pitch), d = new THREE.Vector3(-Math.sin(S.camYaw) * cp, Math.sin(pitch), -Math.cos(S.camYaw) * cp);
-  const pos = isoCam.t.clone().addScaledVector(d, -isoCam.dist);
-  pos.y = Math.max(pos.y, groundAt(pos.x, pos.z) + 3);
+  // drag up/down (or the right stick) to tip the camera from straight overhead down to the horizon and on up to the sky.
+  // Past about 30° the camera swings in low behind you (lowK), widens its lens, and finally looks up over your head.
+  S.isoPitch = clamp((S.isoPitch ?? -0.86) + I.ly * 0.8, -1.15, 0.45);
+  const lowK = smooth(clamp((S.isoPitch + 0.55) / 0.5, 0, 1));
+  const wantD = want * lerp(1, driving ? 0.5 : 0.36, lowK);
+  isoCam.dist = isoCam.dist ? lerp(isoCam.dist, wantD, 1 - Math.exp(-dt * (lowK > 0 ? 4 : 1.5))) : wantD;
+  const pitch = S.isoPitch + kick - ease * 0.25, orbit = Math.min(pitch, 0.2); // the camera sinks to just below head height; past that only the view tilts, keeping you in the bottom of the frame
+  const dir = p => { const c = Math.cos(p); return new THREE.Vector3(-Math.sin(S.camYaw) * c, Math.sin(p), -Math.cos(S.camYaw) * c); };
+  const d = dir(orbit), aimAt = isoCam.t.clone(); aimAt.y += lowK * (driving ? 1.4 : 0.9);
+  let camD = isoCam.dist;
+  // low and close, a parked truck or a wall can come between you and the camera: pull in in front of it
+  if (lowK > 0.05) {
+    const hits = [];
+    if (rig && !driving) hits.push(rig.root);
+    for (const g of BLDS) if (Math.hypot(g.position.x - aimAt.x, g.position.z - aimAt.z) < camD + 25) hits.push(g);
+    if (hits.length) {
+      // two rays, from head height and from the waist, so a low tailgate counts as well as a roof
+      isoRay.set(aimAt, isoTmp.copy(d).negate()); isoRay.far = camD;
+      let h = isoRay.intersectObjects(hits, true).find(o => o.object.visible !== false && o.distance > 0.4);
+      if (h) camD = Math.max(1.4, h.distance - 0.5);
+      const waist = isoCam.t, cpos = aimAt.clone().addScaledVector(d, -camD), wd = cpos.sub(waist), wl = wd.length();
+      isoRay.set(waist, wd.normalize()); isoRay.far = wl;
+      h = isoRay.intersectObjects(hits, true).find(o => o.object.visible !== false && o.distance > 0.4);
+      if (h) camD = Math.max(1.4, camD * (h.distance - 0.5) / wl);
+    }
+  }
+  isoCam.occ = camD < (isoCam.occ ?? camD) ? camD : lerp(isoCam.occ ?? camD, camD, 1 - Math.exp(-dt * 2.5));   // snap in, ease back out
+  const pos = aimAt.clone().addScaledVector(d, -isoCam.occ);
+  pos.y = Math.max(pos.y, groundAt(pos.x, pos.z) + lerp(3, 1.2, lowK));
   // shake is 'trauma': squared, smooth noise in position and roll, decaying fast
   const tr = Math.min(1, shake * 2.2) ** 2, st = WORLD_U.uTime.value * 22;
   if (tr > 0) { pos.x += Math.sin(st * 1.13) * Math.sin(st * 0.37 + 1) * tr * 0.7; pos.y += Math.sin(st * 0.91 + 2) * tr * 0.5; pos.z += Math.sin(st * 1.31 + 4) * Math.sin(st * 0.23) * tr * 0.7; shake = Math.max(0, shake - dt * 0.9); }
   kick = Math.max(0, kick - dt * 0.4);
   camera.position.copy(pos);
-  camera.lookAt(isoCam.t);
+  // never look up so far that you leave the frame: keep the player in the lower part of the picture
+  const toP = Math.atan2(isoCam.t.y - pos.y, Math.hypot(isoCam.t.x - pos.x, isoCam.t.z - pos.z));
+  const viewP = lowK > 0 ? Math.min(pitch, toP + THREE.MathUtils.degToRad(camera.fov / 2) * 0.62) : pitch;
+  camera.lookAt(lowK > 0 ? pos.clone().add(dir(viewP)) : isoCam.t);
   // lean into turns and widen at speed, so pace and cornering read from above
   const yr = driving ? angDiff(isoCam.ph ?? S.veh.h, S.veh.h) / Math.max(dt, 1e-3) : 0; isoCam.ph = S.veh.h;
   isoCam.roll = lerp(isoCam.roll || 0, clamp(yr * spd * 0.0035, -0.05, 0.05), 1 - Math.exp(-dt * 3));
   camera.rotateZ(isoCam.roll + (tr > 0 ? Math.sin(st * 0.77 + 3) * tr * 0.025 : 0));
   GP.speedK = clamp((spd - 12) / 18, 0, 1);
   CUT_U.value = driving ? rig.root.position.y + 3.4 : S.p.y + 2.4;
-  const fovW = 36 + GP.speedK * 6;
+  const fovW = lerp(36, 58, lowK) + GP.speedK * 6;
   if (Math.abs(camera.fov - fovW) > 0.05) { camera.fov = lerp(camera.fov, fovW, 1 - Math.exp(-dt * (fovW > camera.fov ? 2 : 4))); camera.updateProjectionMatrix(); }
   player.visible = !S.inTruck;
   $('xhair').hidden = true; $('opticw').hidden = true; $('zoomui').hidden = true; $('rangeui').hidden = true;
@@ -6882,6 +6914,6 @@ document.addEventListener('visibilitychange', () => {
 const hot = window.claude?.hot;
 hot?.snapshot?.(() => ({ S: snapshot(), playing }));
 if (hot?.ready) hot.ready(boot); else boot(hot?.data ?? {});
-window.__bc = { gear: () => GEARO, perf: () => PERF, settings, V3: (x, y, z) => new THREE.Vector3(x, y, z), HUNTFX, TRACK, driveT, eng: () => eng, GP, cam: d => { camDbg = d; }, pitch: v => { S.isoPitch = v; }, look: o => { Object.assign(S.look, o); buildCharacter(S.look); renderCreator(); }, crView: a => { if (creator) { creator.yaw = S.camYaw + a; crYaw.v = creator.yaw; } }, tp: (x, z) => { S.p.x = x; S.p.z = z; S.p.y = groundAt(x, z); streamChunks(x, z, true); }, setFlood: v => { flood = v; }, swim: () => swimming, forest, clutterAt, roadAt, ROADS, snowStatic, cellBiome, INST, sceneryAt, S: () => S, M, AREAS, REGIONS, groundAt, surfaceAt, animals, chunks, wx, biome, VR, DEF, rig: () => rig, cfg, buildRig, regionAt, hitAnimal, puncture, decals, sfx, audioInit, AC: () => AC, openShop, closeShop, shopSetCat, shopPick, shopBuy, shopColor, shopRig, shop, HOME, homeTrophies, homeParked, interactions: () => interactions().map(o => o.label), toggleView, aimState, OPTICS, fp: () => fpView, I, ragdoll: (x, y, z, sx, sy, sz) => ragdoll(new THREE.Vector3(x, y, z), new THREE.Vector3(sx || 0, sy || 0, sz || 0)), ragOn, HUMAN: () => HUMAN, CL, findCliff, startClimb, cliffAhead, climbFall, startRappel, bungee, dropAhead, travel: id => { S.cash += 1000; travelTo(REGIONS.find(r => r.id === id)); }, MG: () => MG, FA: () => FA, FSP, camera, buildFire, GUNS, shoot, equip: id => { if (!S.guns.own.includes(id)) S.guns.own.push(id); equipGun(id, true); }, renderer, scene, heavy: () => { const out = {}; scene.traverseVisible(o => { if (!o.isMesh && !o.isInstancedMesh) return; const g = o.geometry, t = (g.index ? g.index.count : g.attributes.position.count) / 3 * (o.isInstancedMesh ? o.count : 1), k = o.name || (o.isInstancedMesh ? 'inst' : o.isSkinnedMesh ? 'skinned' : 'mesh') + ':' + (o.parent && o.parent.name || ''); out[k] = (out[k] || 0) + t; }); return Object.entries(out).sort((a, b) => b[1] - a[1]).slice(0, 14).map(([k, v]) => k + ' ' + Math.round(v / 1000) + 'k'); }, INSTN: () => Object.fromEntries(Object.entries(INST).filter(([k, v]) => v.count).map(([k, v]) => [k, v.count])), addMesh: (k, x, z, s) => { const m = new THREE.Mesh(M[k], MAT); m.scale.setScalar(s || 1); m.position.set(x, groundAt(x, z), z); scene.add(m); return m.uuid; }, harvestFauna, fishFight, panFor, lightFire, tyreGame, misfireGame, gameCall: () => gameCall(callFor()),
+window.__bc = { camObj: () => camera, blds: () => BLDS, isoCam, gear: () => GEARO, perf: () => PERF, settings, V3: (x, y, z) => new THREE.Vector3(x, y, z), HUNTFX, TRACK, driveT, eng: () => eng, GP, cam: d => { camDbg = d; }, pitch: v => { S.isoPitch = v; }, look: o => { Object.assign(S.look, o); buildCharacter(S.look); renderCreator(); }, crView: a => { if (creator) { creator.yaw = S.camYaw + a; crYaw.v = creator.yaw; } }, tp: (x, z) => { S.p.x = x; S.p.z = z; S.p.y = groundAt(x, z); streamChunks(x, z, true); }, setFlood: v => { flood = v; }, swim: () => swimming, forest, clutterAt, roadAt, ROADS, snowStatic, cellBiome, INST, sceneryAt, S: () => S, M, AREAS, REGIONS, groundAt, surfaceAt, animals, chunks, wx, biome, VR, DEF, rig: () => rig, cfg, buildRig, regionAt, hitAnimal, puncture, decals, sfx, audioInit, AC: () => AC, openShop, closeShop, shopSetCat, shopPick, shopBuy, shopColor, shopRig, shop, HOME, homeTrophies, homeParked, interactions: () => interactions().map(o => o.label), toggleView, aimState, OPTICS, fp: () => fpView, I, ragdoll: (x, y, z, sx, sy, sz) => ragdoll(new THREE.Vector3(x, y, z), new THREE.Vector3(sx || 0, sy || 0, sz || 0)), ragOn, HUMAN: () => HUMAN, CL, findCliff, startClimb, cliffAhead, climbFall, startRappel, bungee, dropAhead, travel: id => { S.cash += 1000; travelTo(REGIONS.find(r => r.id === id)); }, MG: () => MG, FA: () => FA, FSP, camera, buildFire, GUNS, shoot, equip: id => { if (!S.guns.own.includes(id)) S.guns.own.push(id); equipGun(id, true); }, renderer, scene, heavy: () => { const out = {}; scene.traverseVisible(o => { if (!o.isMesh && !o.isInstancedMesh) return; const g = o.geometry, t = (g.index ? g.index.count : g.attributes.position.count) / 3 * (o.isInstancedMesh ? o.count : 1), k = o.name || (o.isInstancedMesh ? 'inst' : o.isSkinnedMesh ? 'skinned' : 'mesh') + ':' + (o.parent && o.parent.name || ''); out[k] = (out[k] || 0) + t; }); return Object.entries(out).sort((a, b) => b[1] - a[1]).slice(0, 14).map(([k, v]) => k + ' ' + Math.round(v / 1000) + 'k'); }, INSTN: () => Object.fromEntries(Object.entries(INST).filter(([k, v]) => v.count).map(([k, v]) => [k, v.count])), addMesh: (k, x, z, s) => { const m = new THREE.Mesh(M[k], MAT); m.scale.setScalar(s || 1); m.position.set(x, groundAt(x, z), z); scene.add(m); return m.uuid; }, harvestFauna, fishFight, panFor, lightFire, tyreGame, misfireGame, gameCall: () => gameCall(callFor()),
   CAR: () => CAR, SV: () => SV, DOGS: () => DOGS, PH: () => PH, CO: () => CO, LODGE, KENNEL, iceAt, cal, seasonW, homeExtras, buildLodge, newTick: () => 0, setDay: d => { S.day = d; updateSeason(0); }, stageCapture, grabFrame, JOBX, deter, landFish, herdIn, peerHit, PINGS, PHN: () => PHN, phoneSignal, TOWN: () => TOWN, dismountAll, HAZ: () => HAZ, RIV: () => RIV, HOR: () => HOR, LAND: () => LAND, DLG: () => DLG, spawnTrophy, passTime, area, openPanel, openMap, openWorld, closePanels, toast, showCard, showBanner, setTool, NAV: () => NAV };
 }

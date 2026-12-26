@@ -529,3 +529,9 @@ The user asked for the five suggested improvements, then for 15–20 more featur
   18. **Large text** setting (Settings → Text size) for messages, prompts, the guide and panels.
   - Photo challenges added: End of the rainbow, Shooting star, Milky Way (`photoMeta` gets `rainbow`, `meteor`, `milky`).
   - Test: test/extras.js runs every feature on PC and phone with screenshots. uiaudit.js now covers the Logbook tabs and large text.
+
+## Increment 22: tilt the default camera up to the sky (2026-12-26)
+- The default overhead camera tilts all the way from straight down to eye level and on up toward the sky (drag up/down, right stick, or the touch look area). Past about 30° it swings in low behind you, widens its lens (36° → 58°) and lifts its aim point to head height, so peaks, clouds, rainbows and the Milky Way are in view without switching to first person.
+- The view never tilts so far that you leave the frame: it is capped at 62% of the half-FOV above the line to the player, which keeps you in the lower part of the picture.
+- Occlusion when low: two rays (head and waist) against your parked truck and nearby buildings pull the camera in front of them (snap in, ease out). Bushes, rocks and trees in the line of sight, and any tree crown over the camera, are left out of the instance fill while the camera is at eye level.
+- Test: test/tilt.js (overhead, mid, eye level, sky; in the truck; phone portrait).

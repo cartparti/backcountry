@@ -12,7 +12,7 @@ const OUT = '/tmp/claude-0/s/941083480021/scratchpad';
   await pg.click('#bNew'); await pg.waitForTimeout(1500);
   if (process.argv[3]) await pg.screenshot({ path: OUT + '/v_creator.png' });
   await pg.click('#crDone'); await pg.waitForTimeout(300); if (await pg.$('.kit')) await pg.click('#crDone'); await pg.waitForTimeout(1500);
-  await pg.click('#wGo'); await pg.waitForTimeout(4000);
+  if (await pg.$('#wGo')) await pg.click('#wGo'); await pg.waitForTimeout(4000);
   await pg.screenshot({ path: OUT + '/v_start.png' });
   const spots = await pg.evaluate(() => {
     const B = __bc, out = {};
