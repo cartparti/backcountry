@@ -91,12 +91,19 @@ void main() {
   gl_FragColor = vec4(col, dot(col, vec3(0.299, 0.587, 0.114))); // luma in alpha for FXAA
 }`;
 // FXAA 3.11 (console quality, lite)
-const FXAA = `uniform sampler2D tSrc; uniform vec2 uTexel; varying vec2 vUv;
+const FXAA = `uniform sampler2D tSrc; uniform vec2 uTexel; uniform float uSharp; varying vec2 vUv;
+// contrast-adaptive sharpening (after AMD's CAS): gives back the detail lost to stretching a lower-resolution frame
+vec3 sharpen(vec3 c, vec3 n, vec3 s, vec3 e, vec3 w) {
+  vec3 mn = min(c, min(min(n, s), min(e, w))), mx = max(c, max(max(n, s), max(e, w)));
+  vec3 amp = sqrt(clamp(min(mn, 1.0 - mx) / max(mx, 1e-4), 0.0, 1.0));
+  vec3 k = -amp * uSharp * 0.2;
+  return clamp((c + (n + s + e + w) * k) / (1.0 + 4.0 * k), mn, mx);
+}
 void main() {
-  vec3 rgbM = texture2D(tSrc, vUv).rgb;
-  float lN = texture2D(tSrc, vUv + vec2(0.0, uTexel.y)).a, lS = texture2D(tSrc, vUv - vec2(0.0, uTexel.y)).a, lE = texture2D(tSrc, vUv + vec2(uTexel.x, 0.0)).a, lW = texture2D(tSrc, vUv - vec2(uTexel.x, 0.0)).a;
-  float lM = texture2D(tSrc, vUv).a, lo = min(lM, min(min(lN, lS), min(lE, lW))), hi = max(lM, max(max(lN, lS), max(lE, lW)));
-  if (hi - lo < max(0.04, hi * 0.12)) { gl_FragColor = vec4(rgbM, 1.0); return; }
+  vec4 M = texture2D(tSrc, vUv), N = texture2D(tSrc, vUv + vec2(0.0, uTexel.y)), S = texture2D(tSrc, vUv - vec2(0.0, uTexel.y)), E = texture2D(tSrc, vUv + vec2(uTexel.x, 0.0)), W = texture2D(tSrc, vUv - vec2(uTexel.x, 0.0));
+  vec3 rgbM = M.rgb; float lM = M.a, lN = N.a, lS = S.a, lE = E.a, lW = W.a;
+  float lo = min(lM, min(min(lN, lS), min(lE, lW))), hi = max(lM, max(max(lN, lS), max(lE, lW)));
+  if (hi - lo < max(0.04, hi * 0.12)) { gl_FragColor = vec4(uSharp > 0.0 ? sharpen(rgbM, N.rgb, S.rgb, E.rgb, W.rgb) : rgbM, 1.0); return; }
   float lNW = texture2D(tSrc, vUv + vec2(-uTexel.x, uTexel.y)).a, lNE = texture2D(tSrc, vUv + uTexel).a, lSW = texture2D(tSrc, vUv - uTexel).a, lSE = texture2D(tSrc, vUv + vec2(uTexel.x, -uTexel.y)).a;
   vec2 dir = vec2(-((lNW + lNE) - (lSW + lSE)), (lNW + lSW) - (lNE + lSE));
   float red = max((lNW + lNE + lSW + lSE) * 0.03125, 0.0078), rcp = 1.0 / (min(abs(dir.x), abs(dir.y)) + red);
@@ -104,7 +111,8 @@ void main() {
   vec3 a = 0.5 * (texture2D(tSrc, vUv - dir / 6.0).rgb + texture2D(tSrc, vUv + dir / 6.0).rgb);
   vec3 b = a * 0.5 + 0.25 * (texture2D(tSrc, vUv - dir * 0.5).rgb + texture2D(tSrc, vUv + dir * 0.5).rgb);
   float lb = dot(b, vec3(0.299, 0.587, 0.114));
-  gl_FragColor = vec4((lb < lo || lb > hi) ? a : b, 1.0);
+  vec3 aa = (lb < lo || lb > hi) ? a : b;
+  gl_FragColor = vec4(mix(aa, rgbM, 0.25), 1.0);   // keep a quarter of the original on edges: smooth, not smeared
 }`;
 
 export class Post {
@@ -132,7 +140,7 @@ export class Post {
       uLift: v3(0, 0, 0), uGain: v3(), uShadowT: v3(), uHighT: v3(), uAOK: { value: 0.85 }, uTexel: { value: new THREE.Vector2() },
     };
     this.mComp = M(COMP, this.U);
-    this.mFX = M(FXAA, { tSrc: { value: null }, uTexel: { value: new THREE.Vector2() } });
+    this.mFX = M(FXAA, { tSrc: { value: null }, uTexel: { value: new THREE.Vector2() }, uSharp: { value: 0.3 } });
     this.sunNDC = new THREE.Vector3();
   }
   rt(w, h, opt = {}) { return new THREE.WebGLRenderTarget(Math.max(1, w), Math.max(1, h), { type: opt.type || this.type, depthBuffer: !!opt.depth, magFilter: THREE.LinearFilter, minFilter: THREE.LinearFilter, ...opt.extra }); }
@@ -188,6 +196,9 @@ export class Post {
     U.uLift.value.copy(P.lift); U.uGain.value.copy(P.gain); U.uShadowT.value.copy(P.shadowT); U.uHighT.value.copy(P.highT); U.uAOK.value = P.aoK ?? 0.85;
     this.pass(this.mComp, this.ldr);
     this.mFX.uniforms.tSrc.value = this.ldr.texture; this.mFX.uniforms.uTexel.value.set(1 / this.w, 1 / this.h);
+    // sharpen more the more the frame is stretched to fit the screen (a 2x frame on a 3x phone)
+    const cw = (r.domElement.clientWidth || this.w) * (globalThis.devicePixelRatio || 1);
+    this.mFX.uniforms.uSharp.value = Math.min(1, Math.max(0.35, 0.35 + (cw / this.w - 1) * 0.9));
     this.pass(this.mFX, null);
   }
 }

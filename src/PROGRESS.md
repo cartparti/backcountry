@@ -535,3 +535,11 @@ The user asked for the five suggested improvements, then for 15–20 more featur
 - The view never tilts so far that you leave the frame: it is capped at 62% of the half-FOV above the line to the player, which keeps you in the lower part of the picture.
 - Occlusion when low: two rays (head and waist) against your parked truck and nearby buildings pull the camera in front of them (snap in, ease out). Bushes, rocks and trees in the line of sight, and any tree crown over the camera, are left out of the instance fill while the camera is at eye level.
 - Test: test/tilt.js (overhead, mid, eye level, sky; in the truck; phone portrait).
+
+## Increment 23: sharper picture on phones (2026-12-27)
+- The user found the game blurry on iPhone ("foggy lenses"). Cause: the 3D view was drawn at 1.6x on a 3x screen (about half the real resolution) and auto-resolution could drop it to ~1x; FXAA and a strong daytime bloom softened it further.
+- Phones now render at up to 2x, and auto-resolution never drops below 1.5x (steps of 0.08, floor PERF.min = 0.75). Battery saver caps at 1.5x.
+- post.js: contrast-adaptive sharpening (CAS-style) in the final pass; strength grows with how much the frame is stretched to the screen. FXAA keeps a quarter of the original pixel on edges so it smooths without smearing.
+- Daytime bloom halved (threshold raised) so bright snow and sky no longer glow like a fogged lens.
+- Tree crowns the overhead camera sits in are left out at every tilt.
+- Test: test/sharp.js (iPhone-size 3x screen, full frame and a crop).

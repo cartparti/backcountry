@@ -672,7 +672,7 @@ scene.background = sky;
 let fpView = false;   // the View button: first person on foot, the driver's seat in a rig
 const iso = () => settings.cam !== 'chase' && !fpView;
 // ---- performance & battery (phones): adaptive resolution, a 30 fps battery saver, slow redraws behind menus
-const PERF = { scale: 1, ema: 16.7, slow: 0, fast: 0, lastDraw: 0, frames: 0, shadowSkip: 0 };
+const PERF = { min: 0.75, scale: 1, ema: 16.7, slow: 0, fast: 0, lastDraw: 0, frames: 0, shadowSkip: 0 };
 function frameCap() {
   if (MG && MG.on) return settings.battery ? 30 : 0; // minigames need every frame
   if (!playing || creator || panelOpen() || (PHN && PHN.on)) return settings.battery ? 15 : 30; // menus and the title barely move
@@ -683,13 +683,13 @@ function perfTrack(ms, cap) {
   PERF.ema += (ms - PERF.ema) * 0.05;
   const target = 1000 / (cap || 60);
   if (PERF.ema > target * 1.35) { PERF.slow += ms; PERF.fast = 0; } else if (PERF.ema < target * 1.08) { PERF.fast += ms; PERF.slow = 0; } else { PERF.slow = PERF.fast = 0; }
-  if (PERF.slow > 2500 && PERF.scale > 0.62) { PERF.scale = Math.max(0.62, PERF.scale - 0.12); PERF.slow = 0; PERF.ema = target; resize(); }
+  if (PERF.slow > 2500 && PERF.scale > PERF.min) { PERF.scale = Math.max(PERF.min, PERF.scale - 0.08); PERF.slow = 0; PERF.ema = target; resize(); }
   else if (PERF.fast > 9000 && PERF.scale < 1) { PERF.scale = Math.min(1, PERF.scale + 0.08); PERF.fast = 0; resize(); }
 }
 function resize() {
   const px = settings.pixel ? settings.pixel + 1 : 0;
   canvas.classList.toggle('pix', !!px);
-  const top = Math.min(devicePixelRatio || 1, isTouch ? 1.6 : 2, settings.battery ? 1.25 : 9);
+  const top = Math.min(devicePixelRatio || 1, 2, settings.battery ? 1.5 : 9);   // phones: 2x (sharp on a 3x screen once sharpened), never under 1.5x
   const dpr = px ? 1 / px : Math.max(Math.min(1, top), top * (settings.autoRes ? PERF.scale : 1));
   const w = Math.max(1, Math.round(innerWidth * dpr)), h = Math.max(1, Math.round(innerHeight * dpr));
   renderer.setSize(w, h, false);
@@ -1177,8 +1177,9 @@ function rebuildInstances(force) {
     if (low && o.hh > 0.6) {
       const tt = ((o.x - cx0) * sx + (o.z - cz0) * sz) / sl, ex = cx0 + sx * clamp(tt, 0, 1) - o.x, ez = cz0 + sz * clamp(tt, 0, 1) - o.z;
       if (tt > 0.08 && tt < 1.15 && ex * ex + ez * ez < ((TREE_CR[o.t] || 1) * o.s + 0.7) ** 2) return;
-      if (o.hh > 2.5 && (o.x - camera.position.x) ** 2 + (o.z - camera.position.z) ** 2 < ((TREE_CR[o.t] || 2.6) * o.s + 0.8) ** 2) return;   // a crown over the camera itself
     }
+    // a crown the camera sits in or under fills the screen with dark leaves: leave that tree out
+    if (seeThru && o.hh > 2.5 && camera.position.y < o.y + o.hh + 1 && (o.x - camera.position.x) ** 2 + (o.z - camera.position.z) ** 2 < ((TREE_CR[o.t] || 2.6) * o.s + 0.8) ** 2) return;
     if (seeThru && !low && o.hh > 2.5) {
       const tt = clamp(((o.x - cx0) * sx + (o.z - cz0) * sz) / sl, -0.04, 1), ex = cx0 + sx * tt - o.x, ez = cz0 + sz * tt - o.z;
       if (tt > -0.04 && ex * ex + ez * ez < ((TREE_CR[o.t] || 2.6) * o.s * 1.05 + 1.2 + (S.inTruck ? 1.5 : 0)) ** 2 && o.y + o.hh > cy0 + sy * tt - 0.5) k = o.t + '~';
@@ -4048,8 +4049,8 @@ function updateSky(focus) {
   mix3(GP.gain, [[wDay, 1.0, 1.0, 0.99], [wG, 1.12, 0.97, 0.8], [wD, 1.03, 0.92, 0.98], [wN, 0.78, 0.9, 1.12]]);
   mix3(GP.shadowT, [[wDay, 0.95, 0.99, 1.06], [wG, 0.9, 0.95, 1.08], [wD, 0.92, 0.9, 1.1], [wN, 0.86, 0.94, 1.18]]);
   mix3(GP.highT, [[wDay, 1.02, 1.0, 0.97], [wG, 1.1, 1.0, 0.84], [wD, 1.06, 0.94, 0.9], [wN, 0.94, 1.0, 1.08]]);
-  GP.bloom = 0.28 * wDay + 0.55 * wG + 0.5 * wD + 0.9 * wN; GP.bloom /= Math.max(1e-4, wDay + wG + wD + wN);
-  GP.bloomThresh = post.hdr ? 1.05 + noon * 0.25 : 0.82;
+  GP.bloom = 0.14 * wDay + 0.4 * wG + 0.4 * wD + 0.8 * wN; GP.bloom /= Math.max(1e-4, wDay + wG + wD + wN);
+  GP.bloomThresh = post.hdr ? 1.2 + noon * 0.3 : 0.95;
   GP.vig = 0.3 + 0.12 * wG + 0.25 * night;
   GP.shaft = 0.22 * dayK + 0.5 * wG;
   GP.haze.copy(sky); GP.hazeSun.copy(C_WARM).multiplyScalar(0.9 * dayK + 0.1).lerp(sky, 1 - gold * 0.7 - dusk * 0.3);
@@ -6914,6 +6915,6 @@ document.addEventListener('visibilitychange', () => {
 const hot = window.claude?.hot;
 hot?.snapshot?.(() => ({ S: snapshot(), playing }));
 if (hot?.ready) hot.ready(boot); else boot(hot?.data ?? {});
-window.__bc = { camObj: () => camera, blds: () => BLDS, isoCam, gear: () => GEARO, perf: () => PERF, settings, V3: (x, y, z) => new THREE.Vector3(x, y, z), HUNTFX, TRACK, driveT, eng: () => eng, GP, cam: d => { camDbg = d; }, pitch: v => { S.isoPitch = v; }, look: o => { Object.assign(S.look, o); buildCharacter(S.look); renderCreator(); }, crView: a => { if (creator) { creator.yaw = S.camYaw + a; crYaw.v = creator.yaw; } }, tp: (x, z) => { S.p.x = x; S.p.z = z; S.p.y = groundAt(x, z); streamChunks(x, z, true); }, setFlood: v => { flood = v; }, swim: () => swimming, forest, clutterAt, roadAt, ROADS, snowStatic, cellBiome, INST, sceneryAt, S: () => S, M, AREAS, REGIONS, groundAt, surfaceAt, animals, chunks, wx, biome, VR, DEF, rig: () => rig, cfg, buildRig, regionAt, hitAnimal, puncture, decals, sfx, audioInit, AC: () => AC, openShop, closeShop, shopSetCat, shopPick, shopBuy, shopColor, shopRig, shop, HOME, homeTrophies, homeParked, interactions: () => interactions().map(o => o.label), toggleView, aimState, OPTICS, fp: () => fpView, I, ragdoll: (x, y, z, sx, sy, sz) => ragdoll(new THREE.Vector3(x, y, z), new THREE.Vector3(sx || 0, sy || 0, sz || 0)), ragOn, HUMAN: () => HUMAN, CL, findCliff, startClimb, cliffAhead, climbFall, startRappel, bungee, dropAhead, travel: id => { S.cash += 1000; travelTo(REGIONS.find(r => r.id === id)); }, MG: () => MG, FA: () => FA, FSP, camera, buildFire, GUNS, shoot, equip: id => { if (!S.guns.own.includes(id)) S.guns.own.push(id); equipGun(id, true); }, renderer, scene, heavy: () => { const out = {}; scene.traverseVisible(o => { if (!o.isMesh && !o.isInstancedMesh) return; const g = o.geometry, t = (g.index ? g.index.count : g.attributes.position.count) / 3 * (o.isInstancedMesh ? o.count : 1), k = o.name || (o.isInstancedMesh ? 'inst' : o.isSkinnedMesh ? 'skinned' : 'mesh') + ':' + (o.parent && o.parent.name || ''); out[k] = (out[k] || 0) + t; }); return Object.entries(out).sort((a, b) => b[1] - a[1]).slice(0, 14).map(([k, v]) => k + ' ' + Math.round(v / 1000) + 'k'); }, INSTN: () => Object.fromEntries(Object.entries(INST).filter(([k, v]) => v.count).map(([k, v]) => [k, v.count])), addMesh: (k, x, z, s) => { const m = new THREE.Mesh(M[k], MAT); m.scale.setScalar(s || 1); m.position.set(x, groundAt(x, z), z); scene.add(m); return m.uuid; }, harvestFauna, fishFight, panFor, lightFire, tyreGame, misfireGame, gameCall: () => gameCall(callFor()),
+window.__bc = { camObj: () => camera, pick: (x, y) => { const rc = new THREE.Raycaster(); rc.setFromCamera(new THREE.Vector2(x, y), camera); const h = rc.intersectObjects(scene.children, true).find(q => q.object.isMesh && q.object.visible && q.distance > 0.2); if (!h) return null; const o = h.object, inst = INST && Object.keys(INST).find(k => INST[k] === o); return { d: +h.distance.toFixed(1), inst, name: o.name, type: o.type, parent: o.parent && (o.parent.name || o.parent.type), mat: o.material && o.material.type }; }, blds: () => BLDS, isoCam, gear: () => GEARO, perf: () => PERF, settings, V3: (x, y, z) => new THREE.Vector3(x, y, z), HUNTFX, TRACK, driveT, eng: () => eng, GP, cam: d => { camDbg = d; }, pitch: v => { S.isoPitch = v; }, look: o => { Object.assign(S.look, o); buildCharacter(S.look); renderCreator(); }, crView: a => { if (creator) { creator.yaw = S.camYaw + a; crYaw.v = creator.yaw; } }, tp: (x, z) => { S.p.x = x; S.p.z = z; S.p.y = groundAt(x, z); streamChunks(x, z, true); }, setFlood: v => { flood = v; }, swim: () => swimming, forest, clutterAt, roadAt, ROADS, snowStatic, cellBiome, INST, sceneryAt, S: () => S, M, AREAS, REGIONS, groundAt, surfaceAt, animals, chunks, wx, biome, VR, DEF, rig: () => rig, cfg, buildRig, regionAt, hitAnimal, puncture, decals, sfx, audioInit, AC: () => AC, openShop, closeShop, shopSetCat, shopPick, shopBuy, shopColor, shopRig, shop, HOME, homeTrophies, homeParked, interactions: () => interactions().map(o => o.label), toggleView, aimState, OPTICS, fp: () => fpView, I, ragdoll: (x, y, z, sx, sy, sz) => ragdoll(new THREE.Vector3(x, y, z), new THREE.Vector3(sx || 0, sy || 0, sz || 0)), ragOn, HUMAN: () => HUMAN, CL, findCliff, startClimb, cliffAhead, climbFall, startRappel, bungee, dropAhead, travel: id => { S.cash += 1000; travelTo(REGIONS.find(r => r.id === id)); }, MG: () => MG, FA: () => FA, FSP, camera, buildFire, GUNS, shoot, equip: id => { if (!S.guns.own.includes(id)) S.guns.own.push(id); equipGun(id, true); }, renderer, scene, heavy: () => { const out = {}; scene.traverseVisible(o => { if (!o.isMesh && !o.isInstancedMesh) return; const g = o.geometry, t = (g.index ? g.index.count : g.attributes.position.count) / 3 * (o.isInstancedMesh ? o.count : 1), k = o.name || (o.isInstancedMesh ? 'inst' : o.isSkinnedMesh ? 'skinned' : 'mesh') + ':' + (o.parent && o.parent.name || ''); out[k] = (out[k] || 0) + t; }); return Object.entries(out).sort((a, b) => b[1] - a[1]).slice(0, 14).map(([k, v]) => k + ' ' + Math.round(v / 1000) + 'k'); }, INSTN: () => Object.fromEntries(Object.entries(INST).filter(([k, v]) => v.count).map(([k, v]) => [k, v.count])), addMesh: (k, x, z, s) => { const m = new THREE.Mesh(M[k], MAT); m.scale.setScalar(s || 1); m.position.set(x, groundAt(x, z), z); scene.add(m); return m.uuid; }, harvestFauna, fishFight, panFor, lightFire, tyreGame, misfireGame, gameCall: () => gameCall(callFor()),
   CAR: () => CAR, SV: () => SV, DOGS: () => DOGS, PH: () => PH, CO: () => CO, LODGE, KENNEL, iceAt, cal, seasonW, homeExtras, buildLodge, newTick: () => 0, setDay: d => { S.day = d; updateSeason(0); }, stageCapture, grabFrame, JOBX, deter, landFish, herdIn, peerHit, PINGS, PHN: () => PHN, phoneSignal, TOWN: () => TOWN, dismountAll, HAZ: () => HAZ, RIV: () => RIV, HOR: () => HOR, LAND: () => LAND, DLG: () => DLG, spawnTrophy, passTime, area, openPanel, openMap, openWorld, closePanels, toast, showCard, showBanner, setTool, NAV: () => NAV };
 }

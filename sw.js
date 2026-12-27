@@ -1,6 +1,6 @@
 // Backcountry offline cache. Bump VERSION on every release: the new worker then fetches everything fresh
 // and old caches are dropped.
-const VERSION = 'bc-22';
+const VERSION = 'bc-23';
 const CORE = ['./', 'index.html', 'manifest.webmanifest', 'game.js', 'anim.json', 'assets.json', 'cars.json', 'human.json', 'wear.json',
   'blocky.js', 'buildings.js', 'career.js', 'cloth.js', 'coop.js', 'dlg.js', 'dogs.js', 'fauna.js', 'flora.js', 'gear.js', 'guns.js', 'hair.js', 'hazards.js',
   'horses.js', 'human.js', 'huntfx.js', 'guide.js', 'transfer.js', 'extras.js', 'land.js', 'market.js', 'minigames.js', 'padnav.js', 'phone.js', 'photo.js', 'post.js', 'river.js', 'survival.js', 'town.js',
